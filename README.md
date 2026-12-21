@@ -19,6 +19,7 @@ Login memakai akun Google yang sudah terdaftar di organisasi lewat Snapme Deskto
 ## Deploy
 
 - **Web:** Vercel (`vercel.json` mengarahkan semua rute ke `index.html`).
+- **Cloud Function `attendanceDevice`** (mesin absensi sidik jari, `functions/attendanceDevice.js`): `firebase deploy --only functions:attendanceDevice`. Diuji `scripts/rules-test/device.test.mjs`. Firmware alat di `functions/firmware` ikut ter-deploy; dirilis dengan perintah `release` di `Snapme_IoT_Absensi_Fingerprint`.
 - **Cloud Function `generateReport`** (laporan PDF Transaksi, `functions/`, Node 20, region `asia-southeast2`): `firebase deploy --only functions`. Function ini mewajibkan token login (header `Authorization: Bearer`). Deploy web lebih dulu bila klien lama belum mengirim token.
 
 ## Struktur

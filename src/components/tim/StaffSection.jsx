@@ -1,14 +1,24 @@
 import { useId, useState } from 'react';
-import { Pencil, Plus, Users } from 'lucide-react';
+import { Fingerprint, Pencil, Plus, Users } from 'lucide-react';
 import { Badge, Button, Card, EmptyState, Modal, SortableList, Switch, useToast } from '../ui';
 import { writeInBackground } from '../../utils/firestoreWrite';
 import { nextOrder, saveOrder } from '../layanan/layananUtils';
 import { STAFF_LABELS, labelsOf } from './staffLabels';
 import { addStaff, updateStaff } from './timData';
+import { FINGER_KINDS, fingersOf, useFingerprintDevices } from './fingerprintData';
+import FingerprintDeviceCard from './FingerprintDeviceCard';
+import FingerprintDialog from './FingerprintDialog';
 
 /** Nama sudah dipakai staff lain di cabang ini? (huruf besar/kecil diabaikan) */
 const nameTaken = (staff, name, exceptId) =>
   staff.some((s) => s.id !== exceptId && s.name.trim().toLowerCase() === name.trim().toLowerCase());
+
+/** "2 sidik jari", atau apa yang masih kurang: jari masuk dan jari pulang harus ada dua-duanya. */
+function fingerLabel(fingers) {
+  if (!fingers.length) return 'Registrasi sidik';
+  const missing = FINGER_KINDS.filter((k) => !fingers.some((f) => !f.kind || f.kind === k.value));
+  return missing.length ? `Belum ada jari ${missing[0].label.toLowerCase()}` : `${fingers.length} sidik jari`;
+}
 
 /** Ubah nama dan label staff (label memberi tunjangan di Gaji). onSave({ name, labels }). */
 function EditStaff({ person, staff, onSave, onClose }) {
@@ -85,14 +95,18 @@ function EditStaff({ person, staff, onSave, onClose }) {
 /**
  * Daftar nama staff satu cabang. Staff tidak punya akun: namanya dipilih saat mencatat kerja di Snapme Desktop.
  * Label Admin/CS (staffLabels) memberi tunjangan di Gaji.
+ * "Registrasi sidik" muncul bila cabang punya mesin absensi (FingerprintDeviceCard).
  * Staff yang berhenti dinonaktifkan (bukan dihapus) supaya rekap lamanya tetap terbaca.
  */
-export default function StaffSection({ orgId, managerId, data, addInputRef }) {
+export default function StaffSection({ orgId, user, managerId, data, addInputRef }) {
   const toast = useToast();
   const { staff } = data;
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
   const [editing, setEditing] = useState(null);
+  const [enrolling, setEnrolling] = useState(null);
+  const fingerprint = useFingerprintDevices(orgId, managerId);
+  const { devices } = fingerprint;
   const activeCount = staff.filter((s) => s.active !== false).length;
 
   const fail = (title) => (err) => toast.error(title, err.message, { persistent: true });
@@ -122,96 +136,116 @@ export default function StaffSection({ orgId, managerId, data, addInputRef }) {
   };
 
   return (
-    <Card
-      title={
-        <>
-          <Users size={18} aria-hidden="true" />
-          Staff
-        </>
-      }
-      description={`${activeCount} staff aktif. Staff tidak perlu akun; namanya dipilih saat mencatat kerja di Snapme Desktop.`}
-    >
-      <form className="tim-add" onSubmit={handleAdd}>
-        <div className="tim-add-field">
-          <input
-            ref={addInputRef}
-            className={`input${error ? ' is-error' : ''}`}
-            placeholder="Nama staff baru"
-            aria-label="Nama staff baru"
-            value={draft}
-            onChange={(e) => {
-              setDraft(e.target.value);
-              setError('');
+    <div className="form-stack">
+      <Card
+        title={
+          <>
+            <Users size={18} aria-hidden="true" />
+            Staff
+          </>
+        }
+        description={`${activeCount} staff aktif. Staff tidak perlu akun; namanya dipilih saat mencatat kerja di Snapme Desktop.`}
+      >
+        <form className="tim-add" onSubmit={handleAdd}>
+          <div className="tim-add-field">
+            <input
+              ref={addInputRef}
+              className={`input${error ? ' is-error' : ''}`}
+              placeholder="Nama staff baru"
+              aria-label="Nama staff baru"
+              value={draft}
+              onChange={(e) => {
+                setDraft(e.target.value);
+                setError('');
+              }}
+            />
+            {error && <span className="form-error">{error}</span>}
+          </div>
+          <Button type="submit" variant="primary" icon={Plus} disabled={!draft.trim()}>
+            Tambah
+          </Button>
+        </form>
+
+        {staff.length === 0 ? (
+          <EmptyState
+            icon={Users}
+            title="Belum ada staff"
+            description="Tambahkan nama staff pertama lewat kolom di atas."
+          />
+        ) : (
+          <SortableList
+            items={staff}
+            disabled={staff.length < 2}
+            onReorder={reorder}
+            className="tim-list"
+            itemClassName="tim-row"
+            renderItem={(person) => (
+              <>
+                <div className="tim-row-main">
+                  <span className={`tim-row-title${person.active === false ? ' is-muted' : ''}`}>{person.name}</span>
+                  {(person.active === false || labelsOf(person).length > 0) && (
+                    <span className="tim-row-badges">
+                      {labelsOf(person).map((l) => (
+                        <Badge key={l.key} tone="accent">
+                          {l.label}
+                        </Badge>
+                      ))}
+                      {person.active === false && <Badge>Nonaktif</Badge>}
+                    </span>
+                  )}
+                  {devices.length > 0 && person.active !== false && (
+                    <Button size="sm" icon={Fingerprint} onClick={() => setEnrolling(person)}>
+                      {fingerLabel(fingersOf(devices, person.id))}
+                    </Button>
+                  )}
+                </div>
+                <Button
+                  variant="ghost"
+                  iconOnly
+                  icon={Pencil}
+                  aria-label={`Ubah ${person.name}`}
+                  onClick={() => setEditing(person)}
+                />
+                <Switch
+                  checked={person.active !== false}
+                  ariaLabel={`${person.name} aktif`}
+                  onChange={(active) =>
+                    writeInBackground(
+                      () => updateStaff(orgId, person.id, { active }),
+                      fail('Gagal mengubah status staff'),
+                    )
+                  }
+                />
+              </>
+            )}
+          />
+        )}
+
+        {editing && (
+          <EditStaff
+            person={editing}
+            staff={staff}
+            onClose={() => setEditing(null)}
+            onSave={(fields) => {
+              writeInBackground(() => updateStaff(orgId, editing.id, fields), fail('Gagal mengubah staff'));
+              setEditing(null);
             }}
           />
-          {error && <span className="form-error">{error}</span>}
-        </div>
-        <Button type="submit" variant="primary" icon={Plus} disabled={!draft.trim()}>
-          Tambah
-        </Button>
-      </form>
-
-      {staff.length === 0 ? (
-        <EmptyState
-          icon={Users}
-          title="Belum ada staff"
-          description="Tambahkan nama staff pertama lewat kolom di atas."
-        />
-      ) : (
-        <SortableList
-          items={staff}
-          disabled={staff.length < 2}
-          onReorder={reorder}
-          className="tim-list"
-          itemClassName="tim-row"
-          renderItem={(person) => (
-            <>
-              <div className="tim-row-main">
-                <span className={`tim-row-title${person.active === false ? ' is-muted' : ''}`}>{person.name}</span>
-                {(person.active === false || labelsOf(person).length > 0) && (
-                  <span className="tim-row-badges">
-                    {labelsOf(person).map((l) => (
-                      <Badge key={l.key} tone="accent">
-                        {l.label}
-                      </Badge>
-                    ))}
-                    {person.active === false && <Badge>Nonaktif</Badge>}
-                  </span>
-                )}
-              </div>
-              <Button
-                variant="ghost"
-                iconOnly
-                icon={Pencil}
-                aria-label={`Ubah ${person.name}`}
-                onClick={() => setEditing(person)}
-              />
-              <Switch
-                checked={person.active !== false}
-                ariaLabel={`${person.name} aktif`}
-                onChange={(active) =>
-                  writeInBackground(
-                    () => updateStaff(orgId, person.id, { active }),
-                    fail('Gagal mengubah status staff'),
-                  )
-                }
-              />
-            </>
-          )}
+        )}
+        {enrolling && (
+          <FingerprintDialog orgId={orgId} person={enrolling} devices={devices} onClose={() => setEnrolling(null)} />
+        )}
+      </Card>
+      {fingerprint.loaded && (
+        <FingerprintDeviceCard
+          user={user}
+          orgId={orgId}
+          managerId={managerId}
+          devices={devices}
+          error={fingerprint.error}
+          onRetry={fingerprint.retry}
         />
       )}
-
-      {editing && (
-        <EditStaff
-          person={editing}
-          staff={staff}
-          onClose={() => setEditing(null)}
-          onSave={(fields) => {
-            writeInBackground(() => updateStaff(orgId, editing.id, fields), fail('Gagal mengubah staff'));
-            setEditing(null);
-          }}
-        />
-      )}
-    </Card>
+    </div>
   );
 }

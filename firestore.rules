@@ -255,6 +255,15 @@ service cloud.firestore {
         allow delete: if isOwner(orgId) || isAdmin();
       }
 
+      // Mesin absensi sidik jari (ESP32). Alat, hubungkan alat, dan hasil scan ditulis Cloud Function attendanceDevice;
+      // owner mengirim perintah registrasi, menghapus sidik jari, dan melepas alat. Scan dibaca Desktop untuk popup.
+      match /attendanceDevices/{id} {
+        allow read, update, delete: if isOwner(orgId) || isAdmin();
+      }
+      match /attendanceScans/{id} {
+        allow read: if isMember(orgId) || isAdmin();
+      }
+
       // Gaji: tarif per cabang per bulan (harga per jam, uang makan), bonus staff per bulan, dan tanda gaji bulanan sudah
       // dibayar. Hanya owner; Desktop tidak boleh membaca.
       match /payrollSettings/{id} {

@@ -199,15 +199,19 @@ export function hoursOn(openingHours, dateStr) {
   return day?.closed || (minutesOf(day?.open) !== null && minutesOf(day?.close) !== null) ? day : null;
 }
 
+/** Popup wajib pilih staff jaga (Desktop DutyGate) sudah muncul sekian menit sebelum jam buka. */
+export const DUTY_LEAD_MIN = 30;
+
 /**
  * Jam buka yang sedang berlaku saat now: { open, close } bila now di antara jam buka (inklusif) dan jam tutup
  * (eksklusif) hari ini; null bila di luar jam buka, hari tutup, atau jam buka cabang belum diatur.
+ * leadMin: jendela dimulai sekian menit lebih awal dari jam buka (mis. DUTY_LEAD_MIN untuk popup staff jaga).
  */
-export function openNow(openingHours, now = new Date()) {
+export function openNow(openingHours, now = new Date(), { leadMin = 0 } = {}) {
   const hours = hoursOn(openingHours, getLocalDateString(now));
   if (!hours || hours.closed) return null;
   const minutes = now.getHours() * 60 + now.getMinutes();
-  return minutes >= minutesOf(hours.open) && minutes < minutesOf(hours.close) ? hours : null;
+  return minutes >= minutesOf(hours.open) - leadMin && minutes < minutesOf(hours.close) ? hours : null;
 }
 
 /** Pesan kesalahan jam buka satu hari, atau '' bila valid (tutup selalu valid). */

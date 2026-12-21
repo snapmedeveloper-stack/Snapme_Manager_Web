@@ -323,3 +323,6 @@ const accessClaims = require('./accessClaims');
 exports.onStudioAccountWrite = accessClaims.onStudioAccountWrite;
 exports.onOrganizationWrite = accessClaims.onOrganizationWrite;
 exports.syncAccessClaims = accessClaims.syncAccessClaims;
+
+// Mesin absensi sidik jari ESP32 (lihat attendanceDevice.js)
+exports.attendanceDevice = require('./attendanceDevice').attendanceDevice;

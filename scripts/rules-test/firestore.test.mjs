@@ -277,6 +277,23 @@ await t('owner tandai error ditangani', true, () => setDoc(doc(owner, `organizat
 await t('studio tandai error ditangani', false, () => setDoc(doc(studio, `organizations/${O}/logIssues/crash.renderer:abc`), { resolvedAt: serverTimestamp() }));
 await t('studio baca status error', false, () => getDoc(doc(studio, `organizations/${O}/logIssues/crash.renderer:abc`)));
 
+// ----- Mesin absensi sidik jari (ditulis Cloud Function, rules hanya untuk klien) -----
+await env.withSecurityRulesDisabled(async (ctx) => {
+  await setDoc(doc(ctx.firestore(), `organizations/${O}/attendanceDevices/d1`), { name: 'Mesin', managerId: 'm1', keyHash: 'x', fingers: {}, command: null });
+  await setDoc(doc(ctx.firestore(), `organizations/${O}/attendanceScans/d1_a`), { staffId: 's1', result: 'in' });
+  await setDoc(doc(ctx.firestore(), 'iotPairings/123456'), { deviceId: 'd2' });
+});
+await t('owner baca mesin absensi cabang', true, () => getDocs(query(collection(owner, `organizations/${O}/attendanceDevices`), where('managerId', '==', 'm1'))));
+await t('owner kirim perintah registrasi', true, () => updateDoc(doc(owner, `organizations/${O}/attendanceDevices/d1`), { command: { id: 'c1', status: 'pending' } }));
+await t('owner buat mesin absensi tanpa function', false, () => setDoc(doc(owner, `organizations/${O}/attendanceDevices/d9`), { name: 'Palsu' }));
+await t('studio baca mesin absensi', false, () => getDoc(doc(studio, `organizations/${O}/attendanceDevices/d1`)));
+await t('studio ubah mesin absensi', false, () => updateDoc(doc(studio, `organizations/${O}/attendanceDevices/d1`), { name: 'x' }));
+await t('studio baca hasil scan', true, () => getDocs(query(collection(studio, `organizations/${O}/attendanceScans`), limit(10))));
+await t('studio palsukan hasil scan', false, () => setDoc(doc(studio, `organizations/${O}/attendanceScans/d1_b`), { result: 'in' }));
+await t('orang lain baca hasil scan', false, () => getDoc(doc(stranger, `organizations/${O}/attendanceScans/d1_a`)));
+await t('owner baca ID alat yang belum terhubung', false, () => getDoc(doc(owner, 'iotPairings/123456')));
+await t('owner lepas mesin absensi', true, () => deleteDoc(doc(owner, `organizations/${O}/attendanceDevices/d1`)));
+
 // ----- Owner baru menebus kode owner (Snapme Manager) -----
 await t('owner baru: tebus kode + buat organisasi (batch)', true, () => {
   const b = writeBatch(newOwner);

@@ -1,7 +1,7 @@
 // Jalankan semua uji rules secara berurutan di dalam emulator (dipanggil oleh `npm test`).
 import { spawnSync } from 'node:child_process';
 
-const files = ['firestore.test.mjs', 'storage.test.mjs', 'claims.test.mjs'];
+const files = ['firestore.test.mjs', 'storage.test.mjs', 'claims.test.mjs', 'device.test.mjs'];
 let failed = 0;
 for (const file of files) {
   const res = spawnSync(process.execPath, [file], { stdio: 'inherit', cwd: new URL('.', import.meta.url) });
