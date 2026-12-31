@@ -149,6 +149,15 @@ service cloud.firestore {
           && request.resource.data.status == 'claimed' && request.resource.data.claimedBy == request.auth.uid);
     }
 
+    // Galeri web customer (Snapme_Desktop/docs/RENCANA_PESANAN_WEB.md §8): id = kode acak di link customer. Ditulis Desktop;
+    // customer hanya lewat function customerGallery. Tidak bisa didaftar, supaya kode galeri lain tidak bisa dikumpulkan.
+    // resource == null: Desktop boleh memastikan galerinya belum ada sebelum membuatnya.
+    match /galleries/{token} {
+      allow get: if signedIn() && (resource == null || isMember(resource.data.orgId));
+      allow create: if isMember(request.resource.data.orgId);
+      allow update: if isMember(resource.data.orgId) && request.resource.data.orgId == resource.data.orgId;
+    }
+
     match /organizations/{orgId} {
       allow get: if ownsOrg(resource.data) || isStudio(orgId) || isAdmin();
       allow list: if ownsOrg(resource.data) || isAdmin();
@@ -168,6 +177,11 @@ service cloud.firestore {
       // Operasional harian: dibaca & ditulis Desktop dan owner
       match /bookings/{id} {
         allow read, write: if isMember(orgId) || isAdmin();
+      }
+      // Pesanan tambahan (Snapme_Desktop/docs/RENCANA_PESANAN_WEB.md): Desktop membatalkan lewat status, tidak menghapus
+      match /orders/{id} {
+        allow read, create, update: if isMember(orgId) || isAdmin();
+        allow delete: if isOwner(orgId) || isAdmin();
       }
       match /chats/{id} {
         allow read, write: if isMember(orgId) || isAdmin();

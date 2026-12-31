@@ -6,6 +6,7 @@ import {
   deleteField,
   doc,
   getDoc,
+  runTransaction,
   serverTimestamp,
   updateDoc,
   writeBatch,
@@ -161,6 +162,27 @@ export default function Transaksi({ user, orgId, userMeta, managerId, branches =
     }
   };
 
+  // Pembayaran pesanan tambahan (orders, Snapme_Desktop/docs/RENCANA_PESANAN_WEB.md): status lunas pesanan ikut berubah
+  // dalam transaksi yang sama. Pesanan yang sudah dibayar lagi lewat transaksi lain tidak disentuh / tidak bisa dipulihkan.
+  const toggleOrderPayment = (tx, txRef, restoring) =>
+    runTransaction(db, async (t) => {
+      const orderRef = doc(db, 'organizations', orgId, 'orders', String(tx.orderId));
+      const snap = await t.get(orderRef);
+      const order = snap.exists() ? snap.data() : null;
+      const isOwnPayment = order?.transactionId === tx.id;
+      if (restoring && order?.paid && !isOwnPayment) {
+        throw new Error('Pesanan ini sudah dibayar lagi dengan transaksi lain.');
+      }
+      t.update(txRef, { isDeleted: !restoring });
+      if (!order || (!restoring && !isOwnPayment)) return;
+      t.update(
+        orderRef,
+        restoring
+          ? { paid: true, paidAt: tx.createdAt || serverTimestamp(), transactionId: tx.id, transactionNumber: tx.transactionNumber }
+          : { paid: false, paidAt: null, transactionId: null, transactionNumber: null },
+      );
+    });
+
   // Hapus = pindah ke sampah (isDeleted), bisa dipulihkan; sama dengan Desktop
   const handleToggleDeleted = async (tx) => {
     if (isDepositTransaction(tx)) {
@@ -172,19 +194,21 @@ export default function Transaksi({ user, orgId, userMeta, managerId, branches =
       restoring
         ? {
             title: 'Pulihkan transaksi?',
-            message: 'Transaksi ini akan dikembalikan dan dihitung lagi di rekap pendapatan.',
+            message: `Transaksi ini akan dikembalikan dan dihitung lagi di rekap pendapatan.${tx.orderId ? ' Pesanannya kembali lunas.' : ''}`,
             confirmText: 'Pulihkan',
           }
         : {
             title: 'Hapus transaksi?',
-            message: 'Transaksi ini disembunyikan dari rekap pendapatan. Anda masih bisa memulihkannya dari Sampah.',
+            message: `Transaksi ini disembunyikan dari rekap pendapatan. Anda masih bisa memulihkannya dari Sampah.${tx.orderId ? ' Pesanannya kembali "Belum bayar" di Snapme Desktop.' : ''}`,
             confirmText: 'Hapus',
             destructive: true,
           },
     );
     if (!ok) return;
     try {
-      await updateDoc(doc(db, 'organizations', orgId, 'transactions', tx.id), { isDeleted: !restoring });
+      const txRef = doc(db, 'organizations', orgId, 'transactions', tx.id);
+      if (tx.orderId) await toggleOrderPayment(tx, txRef, restoring);
+      else await updateDoc(txRef, { isDeleted: !restoring });
       toast.success(restoring ? 'Transaksi dipulihkan' : 'Transaksi dipindah ke sampah', tx.customerName);
     } catch (err) {
       console.error('[Transaksi] Gagal mengubah status transaksi', err);

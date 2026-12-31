@@ -326,3 +326,7 @@ exports.syncAccessClaims = accessClaims.syncAccessClaims;
 
 // Mesin absensi sidik jari ESP32 (lihat attendanceDevice.js)
 exports.attendanceDevice = require('./attendanceDevice').attendanceDevice;
+
+// Web customer: galeri & pesanan cetak (lihat customerGallery.js)
+exports.customerGallery = require('./customerGallery').customerGallery;
+exports.customerTemplateImage = require('./customerTemplateImage').customerTemplateImage;

@@ -18,6 +18,7 @@ export const CATEGORY_LABEL = {
   transaksi: 'Transaksi',
   file: 'File',
   print: 'Print',
+  order: 'Pesanan',
   template: 'Template',
   pasfoto: 'Pas Foto',
   wa: 'WhatsApp',
