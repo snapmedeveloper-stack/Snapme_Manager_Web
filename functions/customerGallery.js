@@ -28,6 +28,8 @@ const MAX_TEMPLATES = 200;
 const MAX_WAITING = 3;
 /** Batas pesanan per booking (termasuk yang dibatalkan), sekaligus batas dokumen yang dibaca tiap `status`. */
 const MAX_ORDERS = 20;
+/** `wait` ditahan selama ini, lalu dijawab "tidak ada perubahan". Di bawah batas 60 detik Firebase Hosting. */
+const WAIT_MS = 30 * 1000;
 /** Kode gRPC sementara: DEADLINE_EXCEEDED, ABORTED (bentrok transaksi), UNAVAILABLE. */
 const BUSY_CODES = [4, 10, 14];
 
@@ -53,9 +55,17 @@ function isWebOn(orgId) {
   return entry.isOn;
 }
 
-async function loadGallery(token) {
+const galleryRef = (token) => {
   if (!rules.isToken(token)) throw rules.closedGallery();
-  const gallery = (await db().doc(`galleries/${token}`).get()).data();
+  return db().doc(`galleries/${token}`);
+};
+
+async function loadGallery(token) {
+  return contextOf(token, (await galleryRef(token).get()).data());
+}
+
+/** Keterangan galeri yang dipakai semua aksi; melempar bila galerinya tertutup. */
+async function contextOf(token, gallery) {
   if (!rules.isGalleryOpen(gallery, Date.now())) throw rules.closedGallery();
   const { orgId } = gallery;
   const bookingId = String(gallery.bookingId ?? '');
@@ -127,15 +137,9 @@ const sheetsReply = (sheets, rev, photos) => ({
   sheetsRev: rev || 0,
 });
 
-async function readStatus(body, { withTemplates = false } = {}) {
-  const ctx = await loadGallery(body.token);
-  const [snap, orderSnap, templates] = await Promise.all([
-    ctx.bookingRef.get(),
-    ordersQuery(ctx).get(),
-    withTemplates ? templatesOf(ctx.orgId) : null,
-  ]);
-  const booking = bookingOf(snap, ctx.token);
-  const photos = rules.photosForPhone(ctx.gallery);
+/** Jawaban `status`. version = sidik isinya: `wait` menjawab begitu sidiknya berbeda dari yang dipegang HP. */
+function statusReply(ctx, bookingSnap, orderSnap, photos) {
+  const booking = bookingOf(bookingSnap, ctx.token);
   const reply = {
     mode: rules.modeOf(booking, Date.now()),
     booking: {
@@ -151,16 +155,97 @@ async function readStatus(body, { withTemplates = false } = {}) {
       .sort((a, b) => b.createdAt - a.createdAt),
     photosRev: sha(JSON.stringify(photos)).slice(0, 12), // berubah hanya bila daftar foto berubah
   };
-  return { reply, photos, templates };
+  return { ...reply, version: rules.fingerprint(reply) };
 }
 
 async function status(body) {
-  return (await readStatus(body)).reply;
+  const ctx = await loadGallery(body.token);
+  const [snap, orderSnap] = await Promise.all([ctx.bookingRef.get(), ordersQuery(ctx).get()]);
+  return statusReply(ctx, snap, orderSnap, rules.photosForPhone(ctx.gallery));
 }
 
 async function open(body) {
-  const { reply, photos, templates } = await readStatus(body, { withTemplates: true });
-  return { ...reply, photos, templates: [...templates.values()] };
+  const ctx = await loadGallery(body.token);
+  const [snap, orderSnap, templates] = await Promise.all([
+    ctx.bookingRef.get(),
+    ordersQuery(ctx).get(),
+    templatesOf(ctx.orgId),
+  ]);
+  const photos = rules.photosForPhone(ctx.gallery);
+  return { ...statusReply(ctx, snap, orderSnap, photos), photos, templates: [...templates.values()] };
+}
+
+/**
+ * Ditahan sampai ada yang berubah dibanding `version` yang dipegang HP, jadi perubahan dari PC tampil di HP tanpa HP
+ * bertanya berulang. Hasil: isi `status` terbaru, atau { version } yang sama bila tidak ada perubahan selama WAIT_MS.
+ * Firestore hanya menghitung dokumen yang dibaca di awal dan yang berubah. onHangUp(stop) dipakai saat HP menutup
+ * sambungannya.
+ */
+function wait(body, onHangUp = () => {}) {
+  const { version } = body;
+  return new Promise((resolve, reject) => {
+    const stops = [];
+    let isDone = false;
+    let ctx = null;
+    let photos = null;
+    let bookingSnap = null;
+    let orderSnap = null;
+
+    const finish = (settle, value) => {
+      if (isDone) return;
+      isDone = true;
+      clearTimeout(timer);
+      stops.forEach((stop) => stop());
+      settle(value);
+    };
+    const fail = (err) => finish(reject, err);
+    const check = () => {
+      if (isDone || !bookingSnap || !orderSnap) return;
+      try {
+        const reply = statusReply(ctx, bookingSnap, orderSnap, photos);
+        if (reply.version !== version) finish(resolve, reply);
+      } catch (err) {
+        fail(err);
+      }
+    };
+    const timer = setTimeout(() => {
+      check(); // mode juga berubah karena jam (ganti hari), tanpa dokumen yang berubah
+      if (bookingSnap && orderSnap) finish(resolve, { version });
+      else fail(new RequestError(503, 'busy', 'Server sedang sibuk. Coba lagi sebentar.'));
+    }, WAIT_MS);
+    onHangUp(() => finish(resolve, { version }));
+
+    const listenToBooking = () => {
+      stops.push(
+        ctx.bookingRef.onSnapshot((snap) => {
+          bookingSnap = snap;
+          check();
+        }, fail),
+        ordersQuery(ctx).onSnapshot((snap) => {
+          orderSnap = snap;
+          check();
+        }, fail),
+      );
+    };
+    const handleGallery = async (snap) => {
+      try {
+        const next = await contextOf(body.token, snap.data());
+        if (isDone) return;
+        const isFirst = !ctx;
+        ctx = next;
+        photos = rules.photosForPhone(next.gallery);
+        if (isFirst) listenToBooking();
+        else check();
+      } catch (err) {
+        fail(err);
+      }
+    };
+    try {
+      stops.push(galleryRef(body.token).onSnapshot(handleGallery, fail));
+    } catch (err) {
+      fail(err);
+    }
+  });
 }
 
 // ----- Mode studio -----
@@ -285,25 +370,44 @@ function readBody(req) {
   return req.body;
 }
 
+/** Pembungkus HTTP: run(req, res) → isi jawaban; kesalahan dijawab { error: { code, message } }. */
+const respond = (run) => async (req, res) => {
+  res.set('Cache-Control', 'no-store');
+  try {
+    if (req.method !== 'POST') throw new RequestError(405, 'method', 'Metode tidak didukung');
+    res.json(await run(req, res));
+  } catch (err) {
+    let known = err;
+    if (!(err instanceof RequestError)) {
+      const busy = BUSY_CODES.includes(err.code);
+      functions.logger[busy ? 'warn' : 'error']('[customerGallery] Gagal', err);
+      known = busy
+        ? new RequestError(503, 'busy', 'Server sedang sibuk. Coba lagi sebentar.')
+        : new RequestError(500, 'server', 'Server gagal memproses. Coba lagi sebentar.');
+    }
+    res.status(known.status).json({ error: { code: known.code, message: known.message } });
+  }
+};
+
 exports.handle = handle;
+exports.wait = wait;
 exports.customerGallery = functions
   .region(REGION)
   // Alamatnya terbuka untuk umum: jumlah instance dibatasi supaya lonjakan tidak menghabiskan kuota Firestore
   .runWith({ timeoutSeconds: 30, memory: '256MB', maxInstances: 20 })
-  .https.onRequest(async (req, res) => {
-    res.set('Cache-Control', 'no-store');
-    try {
-      if (req.method !== 'POST') throw new RequestError(405, 'method', 'Metode tidak didukung');
-      res.json(await handle(req.path.split('/').filter(Boolean).pop() || '', readBody(req)));
-    } catch (err) {
-      let known = err;
-      if (!(err instanceof RequestError)) {
-        const busy = BUSY_CODES.includes(err.code);
-        functions.logger[busy ? 'warn' : 'error']('[customerGallery] Gagal', err);
-        known = busy
-          ? new RequestError(503, 'busy', 'Server sedang sibuk. Coba lagi sebentar.')
-          : new RequestError(500, 'server', 'Server gagal memproses. Coba lagi sebentar.');
-      }
-      res.status(known.status).json({ error: { code: known.code, message: known.message } });
-    }
-  });
+  .https.onRequest(respond((req) => handle(req.path.split('/').filter(Boolean).pop() || '', readBody(req))));
+
+/**
+ * POST /api/wait. Function sendiri karena satu instance hanya melayani satu permintaan: HP yang sedang menunggu tidak
+ * boleh menghabiskan jatah customerGallery. Bila semua instance terpakai, HP kembali bertanya `status` berkala.
+ */
+exports.customerGalleryWait = functions
+  .region(REGION)
+  .runWith({ timeoutSeconds: 60, memory: '256MB', maxInstances: 30 })
+  .https.onRequest(
+    respond((req, res) => {
+      const body = readBody(req);
+      if (!rules.isPlainObject(body)) throw rules.invalid();
+      return wait(body, (stop) => res.on('close', stop));
+    }),
+  );

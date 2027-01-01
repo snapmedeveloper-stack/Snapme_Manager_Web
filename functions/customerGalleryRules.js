@@ -1,5 +1,7 @@
 // Aturan web customer (Snapme_Desktop/docs/RENCANA_PESANAN_WEB.md §8): fungsi murni tanpa Firebase. Dipakai
 // customerGallery.js. Bentuk susunan cetak sama dengan bookings.printData milik halaman Print di Desktop.
+const crypto = require('crypto');
+
 const WITA_MS = 8 * 3600 * 1000;
 const MAX_SHEETS = 30;
 const MAX_OPS = 60;
@@ -143,12 +145,12 @@ function photosForPhone(gallery) {
     .map(([key, p]) => ({
       name: p.n || key,
       url: `https://lh3.googleusercontent.com/d/${p.f}=h1080`,
+      thumbUrl: `https://lh3.googleusercontent.com/d/${p.f}=h200`,
       w: p.w || null,
       h: p.h || null,
       edited: p.e === true,
-      downloadUrl: isDriveId(p.d)
-        ? `https://drive.usercontent.google.com/download?id=${p.d}&export=download&confirm=t`
-        : null,
+      // File asli apa adanya. Alamat unduhan Drive yang biasa menolak diambil dari halaman web (unduh banyak)
+      downloadUrl: isDriveId(p.d) ? `https://lh3.googleusercontent.com/d/${p.d}=d` : null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }));
 }
@@ -421,6 +423,18 @@ const withoutTemplateData = (sheets) =>
     return copy;
   });
 
+// ----- Sidik jawaban -----
+
+const sortKeys = (key, value) => {
+  // createdAt pesanan yang kosong diisi jam sekarang, jadi tidak boleh ikut menentukan
+  if (key === 'createdAt') return undefined;
+  return isPlainObject(value) ? Object.fromEntries(Object.entries(value).sort(([a], [b]) => (a < b ? -1 : 1))) : value;
+};
+
+/** Sidik isi jawaban, tidak bergantung pada urutan kunci: urutan map dari Firestore tidak dijamin sama. */
+const fingerprint = (reply) =>
+  crypto.createHash('sha256').update(JSON.stringify(reply, sortKeys)).digest('hex').slice(0, 16);
+
 module.exports = {
   MAX_PRINT_OPS,
   RequestError,
@@ -428,6 +442,7 @@ module.exports = {
   buildSheet,
   closedGallery,
   driveLinkOf,
+  fingerprint,
   folderIdOf,
   invalid,
   isGalleryOpen,

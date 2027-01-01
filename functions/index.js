@@ -329,4 +329,5 @@ exports.attendanceDevice = require('./attendanceDevice').attendanceDevice;
 
 // Web customer: galeri & pesanan cetak (lihat customerGallery.js)
 exports.customerGallery = require('./customerGallery').customerGallery;
+exports.customerGalleryWait = require('./customerGallery').customerGalleryWait;
 exports.customerTemplateImage = require('./customerTemplateImage').customerTemplateImage;
