@@ -53,6 +53,31 @@ export const FINGER_KINDS = [
   { value: 'out', label: 'Pulang' },
 ];
 
+/** Batas per staff: 2 jari absen masuk + 2 jari absen pulang. */
+export const MAX_FINGERS_PER_KIND = 2;
+export const MAX_FINGERS = MAX_FINGERS_PER_KIND * FINGER_KINDS.length;
+
+/** Jari yang bisa didaftarkan (dipilih sebelum registrasi, disimpan di fingers[slot].finger). */
+export const FINGER_NAMES = [
+  { value: 'r_thumb', label: 'Jempol kanan' },
+  { value: 'r_index', label: 'Telunjuk kanan' },
+  { value: 'r_middle', label: 'Jari tengah kanan' },
+  { value: 'r_ring', label: 'Jari manis kanan' },
+  { value: 'r_little', label: 'Kelingking kanan' },
+  { value: 'l_thumb', label: 'Jempol kiri' },
+  { value: 'l_index', label: 'Telunjuk kiri' },
+  { value: 'l_middle', label: 'Jari tengah kiri' },
+  { value: 'l_ring', label: 'Jari manis kiri' },
+  { value: 'l_little', label: 'Kelingking kiri' },
+];
+export const fingerNameOf = (value) => FINGER_NAMES.find((f) => f.value === value)?.label || '';
+
+/** Jumlah jari per label: { in, out }. Jari lama tanpa label tidak dihitung ke salah satunya. */
+export const kindCounts = (fingers) => ({
+  in: fingers.filter((f) => f.kind === 'in').length,
+  out: fingers.filter((f) => f.kind === 'out').length,
+});
+
 export const isOnline = (device, now) => now - (device.lastSeen?.toMillis() || 0) < ONLINE_MS;
 
 /** Sidik jari seorang staff di semua alat cabang: [{ device, slot, kind }]. */
@@ -60,7 +85,7 @@ export const fingersOf = (devices, staffId) =>
   devices.flatMap((device) =>
     Object.entries(device.fingers || {})
       .filter(([, f]) => f.staffId === staffId)
-      .map(([slot, f]) => ({ device, slot, kind: f.kind || '' })),
+      .map(([slot, f]) => ({ device, slot, kind: f.kind || '', finger: f.finger || '' })),
   );
 
 /** ID alat seperti di layarnya: "482 913". */
@@ -79,8 +104,11 @@ export async function pairDevice({ user, orgId, managerId, shortId, name }) {
   }
 }
 
-/** Minta alat merekam sidik jari staff. Mengembalikan id perintah untuk diikuti lewat device.command. */
-export async function startEnroll(orgId, deviceId, person, kind) {
+/**
+ * Minta alat merekam sidik jari staff. finger = jari yang dipilih (FINGER_NAMES), dicatat di perintah lalu di
+ * fingers[slot].finger setelah selesai (saveEnrolledFinger). Mengembalikan id perintah untuk diikuti lewat device.command.
+ */
+export async function startEnroll(orgId, deviceId, person, kind, finger) {
   const id = crypto.randomUUID();
   await updateDoc(deviceRef(orgId, deviceId), {
     command: {
@@ -88,6 +116,7 @@ export async function startEnroll(orgId, deviceId, person, kind) {
       staffId: person.id,
       staffName: person.name,
       kind,
+      finger,
       status: 'pending',
       message: '',
       requestedAt: serverTimestamp(),
@@ -102,6 +131,10 @@ export const cancelEnroll = (orgId, deviceId) =>
 /** Ganti label jari. Alat mengambil daftar barunya begitu melihat fingersRev berubah. */
 export const setFingerKind = (orgId, deviceId, slot, kind) =>
   updateDoc(deviceRef(orgId, deviceId), { [`fingers.${slot}.kind`]: kind, fingersRev: increment(1) });
+
+/** Ganti / isi nama jari (hanya tampilan di Manager; alat tidak memakainya, jadi fingersRev tidak naik). */
+export const setFingerName = (orgId, deviceId, slot, finger) =>
+  updateDoc(deviceRef(orgId, deviceId), { [`fingers.${slot}.finger`]: finger });
 
 /** Alat menghapusnya dari sensor begitu melihat fingersRev berubah. */
 export const deleteFinger = (orgId, deviceId, slot) =>

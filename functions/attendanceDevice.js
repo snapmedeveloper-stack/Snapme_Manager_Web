@@ -5,9 +5,10 @@
 // - iotPairings/{shortId}: ID tetap 6 angka milik satu alat { deviceId, keyHash, orgId, seenAt }. Dibuat sekali saat
 //     alat pertama kali online, terikat ke kunci alat supaya tidak bisa dipakai alat lain. Hanya function.
 // - organizations/{orgId}/attendanceDevices/{deviceId}: alat yang sudah terhubung ke satu cabang.
-//     shortId: ID tetap yang tampil di layar alat, fingers: { [slot sensor]: { staffId, staffName, kind, registeredAt } }, fingersRev: naik setiap fingers berubah,
+//     shortId: ID tetap yang tampil di layar alat, fingers: { [slot sensor]: { staffId, staffName, kind, finger, registeredAt } }, fingersRev: naik setiap fingers berubah,
 //     kind: label jari 'in' (absen masuk) | 'out' (absen pulang); kosong = masuk/pulang bergantian,
-//     command: perintah registrasi dari Snapme Manager { id, staffId, staffName, kind, status, message, slot, requestedAt }
+//     finger: jari yang dipilih di Snapme Manager ('r_index', 'l_thumb', …; hanya tampilan, maks. 2 masuk + 2 pulang per staff),
+//     command: perintah registrasi dari Snapme Manager { id, staffId, staffName, kind, finger, status, message, slot, requestedAt }
 //     status: pending → place → lift → again → done | failed | cancelled
 //     firmware: versi di alat, updateVersion: versi lebih baru yang bisa dipasang (null = sudah terbaru),
 //     update: pembaruan terakhir { status: downloading → done | failed, version, message }. Versi baru ditawarkan
@@ -35,6 +36,8 @@ const MAX_EVENTS = 20;
 const MAX_ON_DUTY = 20;
 const ALREADY_EXISTS = 6; // kode gRPC
 const ENROLL_STEPS = ['place', 'lift', 'again', 'done', 'failed'];
+/** Nama jari dari Snapme Manager (src/components/tim/fingerprintData.js FINGER_NAMES). */
+const FINGER_NAME = /^[lr]_(thumb|index|middle|ring|little)$/;
 
 const db = () => getFirestore(admin.app(), DATABASE);
 const hashKey = (key) => crypto.createHash('sha256').update(key).digest('hex');
@@ -207,6 +210,7 @@ async function enroll(body) {
         staffId: command.staffId,
         staffName: command.staffName,
         kind: fingerKind(command.kind),
+        ...(FINGER_NAME.test(command.finger || '') && { finger: command.finger }),
         registeredAt: FieldValue.serverTimestamp(),
       },
     });

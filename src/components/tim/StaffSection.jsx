@@ -5,7 +5,7 @@ import { writeInBackground } from '../../utils/firestoreWrite';
 import { nextOrder, saveOrder } from '../layanan/layananUtils';
 import { STAFF_LABELS, labelsOf } from './staffLabels';
 import { addStaff, updateStaff } from './timData';
-import { FINGER_KINDS, fingersOf, useFingerprintDevices } from './fingerprintData';
+import { FINGER_KINDS, fingersOf, kindCounts, useFingerprintDevices } from './fingerprintData';
 import FingerprintDeviceCard from './FingerprintDeviceCard';
 import FingerprintDialog from './FingerprintDialog';
 
@@ -13,11 +13,15 @@ import FingerprintDialog from './FingerprintDialog';
 const nameTaken = (staff, name, exceptId) =>
   staff.some((s) => s.id !== exceptId && s.name.trim().toLowerCase() === name.trim().toLowerCase());
 
-/** "2 sidik jari", atau apa yang masih kurang: jari masuk dan jari pulang harus ada dua-duanya. */
+/** "2 masuk · 1 pulang", atau apa yang masih kurang: jari masuk dan jari pulang harus ada dua-duanya. */
 function fingerLabel(fingers) {
   if (!fingers.length) return 'Registrasi sidik';
   const missing = FINGER_KINDS.filter((k) => !fingers.some((f) => !f.kind || f.kind === k.value));
-  return missing.length ? `Belum ada jari ${missing[0].label.toLowerCase()}` : `${fingers.length} sidik jari`;
+  if (missing.length) return `Belum ada jari ${missing[0].label.toLowerCase()}`;
+  const counts = kindCounts(fingers);
+  // Jari lama tanpa label (masuk/pulang bergantian) tidak masuk hitungan masuk/pulang
+  if (counts.in + counts.out < fingers.length) return `${fingers.length} sidik jari`;
+  return `${counts.in} masuk · ${counts.out} pulang`;
 }
 
 /** Ubah nama dan label staff (label memberi tunjangan di Gaji). onSave({ name, labels }). */

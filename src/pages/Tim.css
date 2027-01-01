@@ -54,6 +54,7 @@
 .tim-switch-row > span { display: flex; flex-direction: column; gap: 2px; font-weight: var(--fw-medium); }
 
 /* ----- Registrasi sidik jari ----- */
+.tim-finger-pick { display: grid; grid-template-columns: 1fr 1fr; gap: var(--space-3); }
 .tim-finger-step {
   display: flex;
   flex-direction: column;
