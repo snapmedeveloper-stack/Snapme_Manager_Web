@@ -3,11 +3,19 @@ import { useId, useState } from 'react';
 import { addDoc, updateDoc } from 'firebase/firestore';
 import { Button, ColorPicker, Modal, useToast } from '../ui';
 import { DEFAULT_CATEGORY_COLOR, PACKAGE_FALLBACK_COLOR } from '../../constants/colors';
-import { positiveInt } from '../../utils/bookingSessions';
 import { writeInBackground } from '../../utils/firestoreWrite';
 import ImageField from './ImageField';
-import { initialLocations, isPhotoboothOnly, isWebVisible, orgCollection, orgDoc } from './layananUtils';
+import {
+  initialLocations,
+  isPhotoboothOnly,
+  isWebVisible,
+  limitsToSave,
+  orgCollection,
+  orgDoc,
+  roomsOf,
+} from './layananUtils';
 import LocationPicker from './LocationPicker';
+import RoomLimits from './RoomLimits';
 import { useImageField } from './useImageField';
 import WebSwitch from './WebSwitch';
 
@@ -33,7 +41,7 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
     color: pkg ? pkg.color || PACKAGE_FALLBACK_COLOR : DEFAULT_CATEGORY_COLOR,
     locations: initialLocations(pkg, places),
     webVisible: isWebVisible(pkg),
-    maxPeople: pkg?.maxPeople ? String(pkg.maxPeople) : '',
+    roomLimits: pkg?.maxPeopleByStudio || {},
     webDescription: pkg?.webDescription || '',
   }));
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
@@ -42,6 +50,7 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
   const handlerFee = Math.max(0, Math.round(Number(form.handlerFee) || 0));
   // Fee tidak boleh melebihi harga paket (aturan yang sama dipakai Kasir saat fee diubah)
   const feeTooHigh = handlerFee > price;
+  const rooms = roomsOf(form.locations, places.studios);
 
   const handleSubmit = async (e) => {
     e.preventDefault();
@@ -57,7 +66,7 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
       photobooths: form.locations.photobooths,
       color: form.color,
       webVisible: form.webVisible,
-      maxPeople: positiveInt(form.maxPeople),
+      maxPeopleByStudio: limitsToSave(form.roomLimits, form.locations, places.studioIndex),
       webDescription: form.webDescription.trim().slice(0, MAX_WEB_DESCRIPTION),
       image,
     };
@@ -150,6 +159,7 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
           <ColorPicker value={form.color} onChange={set('color')} ariaLabel="Warna paket" />
         </div>
         <LocationPicker places={places} value={form.locations} onChange={set('locations')} />
+        {rooms.length > 0 && <RoomLimits rooms={rooms} value={form.roomLimits} onChange={set('roomLimits')} />}
         <section className="lyn-web form-stack" aria-labelledby={`${formId}-web`}>
           <h3 id={`${formId}-web`} className="lyn-web-title">
             Web booking
@@ -163,20 +173,6 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
                 onChange={set('webVisible')}
                 hint="Customer bisa memilih paket ini saat booking sendiri."
               />
-              <div className="form-group">
-                <label htmlFor={`${formId}-people`}>Maks. orang</label>
-                <input
-                  id={`${formId}-people`}
-                  className="input"
-                  type="number"
-                  inputMode="numeric"
-                  min="1"
-                  placeholder="Kosong = tanpa batas"
-                  value={form.maxPeople}
-                  onChange={(e) => set('maxPeople')(e.target.value)}
-                />
-                <span className="form-hint">Batas orang ruangannya tetap berlaku.</span>
-              </div>
               <div className="form-group">
                 <label htmlFor={`${formId}-web-description`}>Keterangan di web</label>
                 <textarea

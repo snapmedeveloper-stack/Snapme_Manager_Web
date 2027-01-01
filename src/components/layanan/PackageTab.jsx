@@ -3,7 +3,7 @@ import { Package, Plus } from 'lucide-react';
 import { Button, Card, EmptyState, SortableList } from '../ui';
 import { PACKAGE_FALLBACK_COLOR } from '../../constants/colors';
 import { formatRupiah } from '../../utils/format';
-import { isPhotoboothOnly, isWebVisible, nextOrder } from './layananUtils';
+import { describeLimits, isPhotoboothOnly, isWebVisible, nextOrder } from './layananUtils';
 import { useLayananActions } from './useLayananActions';
 import LocationBadges from './LocationBadges';
 import PackageForm from './PackageForm';
@@ -39,26 +39,29 @@ export default function PackageTab({ packages, places, canEdit, orgId, ownerId }
           onReorder={(list) => reorder('packages', list)}
           className="lyn-list"
           itemClassName="lyn-row"
-          renderItem={(pkg) => (
-            <>
-              <div className="lyn-row-main">
-                <span className="lyn-row-title">
-                  <span className="lyn-color" style={{ '--item-color': pkg.color || PACKAGE_FALLBACK_COLOR }} aria-hidden="true" />
-                  {pkg.name}
-                </span>
-                <span className="lyn-row-meta num">
-                  {pkg.duration || 30} menit · {pkg.price ? formatRupiah(pkg.price) : 'Harga belum diisi'}
-                  {pkg.handlerFee > 0 && ` · Fee ${formatRupiah(pkg.handlerFee)}`}
-                  {pkg.maxPeople > 0 && ` · Maks. ${pkg.maxPeople} orang`}
-                  {!isWebVisible(pkg) && !isPhotoboothOnly(pkg) && ' · Tidak tampil di web'}
-                </span>
-                <LocationBadges item={pkg} places={places} />
-              </div>
-              {canEdit && (
-                <RowActions name={pkg.name} onEdit={() => setEditing({ pkg })} onArchive={() => archive('packages', pkg, 'Paket')} />
-              )}
-            </>
-          )}
+          renderItem={(pkg) => {
+            const limits = describeLimits(pkg, places.studios);
+            return (
+              <>
+                <div className="lyn-row-main">
+                  <span className="lyn-row-title">
+                    <span className="lyn-color" style={{ '--item-color': pkg.color || PACKAGE_FALLBACK_COLOR }} aria-hidden="true" />
+                    {pkg.name}
+                  </span>
+                  <span className="lyn-row-meta num">
+                    {pkg.duration || 30} menit · {pkg.price ? formatRupiah(pkg.price) : 'Harga belum diisi'}
+                    {pkg.handlerFee > 0 && ` · Fee ${formatRupiah(pkg.handlerFee)}`}
+                    {!isWebVisible(pkg) && !isPhotoboothOnly(pkg) && ' · Tidak tampil di web'}
+                  </span>
+                  {limits && <span className="lyn-row-meta num">{limits}</span>}
+                  <LocationBadges item={pkg} places={places} />
+                </div>
+                {canEdit && (
+                  <RowActions name={pkg.name} onEdit={() => setEditing({ pkg })} onArchive={() => archive('packages', pkg, 'Paket')} />
+                )}
+              </>
+            );
+          }}
         />
       )}
 

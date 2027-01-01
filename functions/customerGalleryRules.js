@@ -469,6 +469,7 @@ module.exports = {
   isRequestId,
   isToken,
   modeOf,
+  normalizePhone,
   parseNote,
   parseOps,
   parseOrderSheets,

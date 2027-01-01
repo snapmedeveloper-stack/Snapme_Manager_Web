@@ -5,7 +5,7 @@ import { orgCollection } from './layananUtils';
 import { inManagerScope } from '../../utils/managerScope';
 
 const byOrder = (a, b) => a.order - b.order;
-const namedPlace = (id, data) => ({ id, name: data.name || id, order: data.order || 0, maxPeople: data.maxPeople ?? null });
+const namedPlace = (id, data) => ({ id, name: data.name || id, order: data.order || 0 });
 
 // key state, koleksi Firestore, bentuk item, apakah diurutkan menurut field order,
 // dan (ruangan/photobooth) key indeks semua dokumen untuk menerjemahkan id di paket/item jadi nama

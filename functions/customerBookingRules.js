@@ -1,7 +1,7 @@
 // Aturan booking lewat web (Desktop_Snapme_Operator/docs/RENCANA_BOOKING_WEB.md §4): fungsi murni tanpa Firebase. Dipakai
 // customerBooking.js. Waktu dihitung dalam menit sejak 00:00 WITA di tanggal booking.
 const crypto = require('crypto');
-const { RequestError, invalid, isId, isPlainObject, witaDate } = require('./customerGalleryRules');
+const { RequestError, invalid, isId, isPlainObject, normalizePhone, witaDate } = require('./customerGalleryRules');
 
 const MINUTE_MS = 60 * 1000;
 const DAY_MS = 24 * 60 * MINUTE_MS;
@@ -170,22 +170,26 @@ const textOf = (value) => String(value ?? '').replace(/\s+/g, ' ').trim();
 const priceOf = (item) => Math.max(0, Number(item.price) || 0);
 /** Durasi paket dalam menit bulat; 0 = tidak bisa dibooking. */
 const durationOf = (pkg) => Math.max(0, Math.floor(Number(pkg.duration) || 0));
-/** Batas orang; kosong = tanpa batas. */
-const limitOf = (item) => (Number(item.maxPeople) >= 1 ? Math.floor(Number(item.maxPeople)) : Infinity);
+/** Batas orang paket ini di ruangan itu; kosong atau bukan angka ≥ 1 = tanpa batas. Sama dengan roomPicker.js di Desktop. */
+function limitOf(pkg, studio) {
+  const limit = pkg.maxPeopleByStudio?.[studio.id];
+  return Number.isFinite(limit) && limit >= 1 ? Math.floor(limit) : Infinity;
+}
 const byOrder = (a, b) =>
   (Number(a.order) || 0) - (Number(b.order) || 0) || textOf(a.name).localeCompare(textOf(b.name), 'id');
 const limitsPlace = (list) => Array.isArray(list) && list.length > 0;
 
 /**
- * Ruangan studio untuk paket ini, yang paling kecil dulu supaya ruangan besar tetap kosong untuk rombongan.
+ * Ruangan studio untuk paket ini, yang batas orangnya paling kecil dulu supaya ruangan besar tetap kosong untuk rombongan.
  * Paket yang hanya dibatasi ke photobooth tidak punya ruangan studio (sama dengan isOfferedAt di Timeline).
  */
 function roomsOf(pkg, studios, people = 1) {
   const isLimited = limitsPlace(pkg.studios);
   if (!isLimited && limitsPlace(pkg.photobooths)) return [];
+  const limit = (studio) => limitOf(pkg, studio);
   return studios
-    .filter((s) => !s.archived && (!isLimited || pkg.studios.includes(s.id)) && people <= limitOf(s))
-    .sort((a, b) => (limitOf(a) === limitOf(b) ? byOrder(a, b) : limitOf(a) - limitOf(b)));
+    .filter((s) => !s.archived && (!isLimited || pkg.studios.includes(s.id)) && people <= limit(s))
+    .sort((a, b) => (limit(a) === limit(b) ? byOrder(a, b) : limit(a) - limit(b)));
 }
 
 const isPackageShown = (pkg, studios) =>
@@ -197,8 +201,7 @@ const isPackageShown = (pkg, studios) =>
   roomsOf(pkg, studios).length > 0;
 
 /** Rombongan terbesar yang bisa ditampung paket ini di ruangan mana pun; Infinity = tanpa batas. */
-const maxPeopleOf = (pkg, studios) =>
-  Math.min(limitOf(pkg), Math.max(...roomsOf(pkg, studios).map(limitOf)));
+const maxPeopleOf = (pkg, studios) => Math.max(...roomsOf(pkg, studios).map((studio) => limitOf(pkg, studio)));
 
 /** Item tambahan tampil hanya bila dicentang owner; makanan dan minuman selama stoknya ada. */
 function isExtraShown(category, item) {
@@ -238,25 +241,27 @@ function weekHours(studios, openingHours) {
   return Object.fromEntries(entries);
 }
 
-/** '0812…', '+62 812…' → '62812…' untuk wa.me. */
-function waNumberOf(settings) {
-  const digits = String(settings?.waNumber || '').replace(/\D/g, '');
-  return digits.startsWith('0') ? `62${digits.slice(1)}` : digits;
+/**
+ * Nomor studio di Manager → Profil (settings/kasir.phone), mis. '0812-3456-7890' → '62812…' untuk wa.me; '' bila kosong
+ * atau bukan nomor Indonesia yang sah. Sama dengan studioWaNumber di Desktop (utils/webBooking.js).
+ */
+function waNumberOf(profile) {
+  const local = normalizePhone(String(profile?.phone || '').split('@')[0]);
+  return /^0[2-9]\d{7,11}$/.test(local) ? `62${local.slice(1)}` : '';
 }
 
-/** Saklar mati atau nomor WA kosong = web tertutup. */
 function requireOpen(settings) {
-  if (settings?.enabled !== true || !waNumberOf(settings)) throw closedBooking();
+  if (settings?.enabled !== true) throw closedBooking();
 }
 
 const closedDatesOf = (settings) =>
   Array.isArray(settings?.closedDates) ? settings.closedDates.filter(isDate) : [];
 
-/** Jawaban `catalog` dari isi Firestore { settings, openingHours, studios, packages, extras: [{ category, item }] }. */
-function catalogForWeb({ settings, openingHours, studios, packages, extras }, now) {
+/** Jawaban `catalog` dari isi Firestore { settings, waNumber, openingHours, studios, packages, extras: [{ category, item }] }. */
+function catalogForWeb({ settings, waNumber, openingHours, studios, packages, extras }, now) {
   const today = witaDate(now);
   return {
-    waNumber: waNumberOf(settings),
+    waNumber,
     rules: LIMITS,
     closedDates: closedDatesOf(settings).filter((date) => date >= today).sort(),
     hours: weekHours(studios, openingHours),
@@ -529,12 +534,12 @@ function isSameRequest(saved, asked) {
 }
 
 /** Jawaban `reserve`; nama ruangan tidak ikut. accepted = kiriman ulang yang ternyata sudah di-acc admin. */
-const reserveReply = (code, request, settings, now) => ({
+const reserveReply = (code, request, waNumber, now) => ({
   code,
   accepted: request.status === 'accepted',
   holdUntil: request.holdUntil,
   now,
-  waNumber: waNumberOf(settings),
+  waNumber,
   message: request.message,
   total: request.total,
   bookings: request.bookings.map((b) => {
@@ -588,4 +593,5 @@ module.exports = {
   uniqueNames,
   unknownPackage,
   usedNames,
+  waNumberOf,
 };

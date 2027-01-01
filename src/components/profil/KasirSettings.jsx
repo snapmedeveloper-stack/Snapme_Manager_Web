@@ -141,7 +141,12 @@ export default function KasirSettings({ orgId }) {
           'Dicetak di kepala nota bila logo tidak tersedia. Nota saat ini memakai logo Snap Me.',
         )}
         {field('address', 'Alamat', `Kosong = ${PRINTED_ADDRESS}`)}
-        {field('phone', 'Telepon / WA', `Kosong = ${PRINTED_PHONE}`)}
+        {field(
+          'phone',
+          'Telepon / WA',
+          'cth. 0812-3456-7890',
+          `Dicetak di nota dan menjadi nomor WhatsApp tujuan web booking, jadi isi satu nomor saja. Bila kosong, nota memakai ${PRINTED_PHONE} dan web booking tertutup.`,
+        )}
         <div className="form-group">
           <label htmlFor={`${formId}-paperSize`}>Ukuran kertas nota</label>
           <Select id={`${formId}-paperSize`} value={values.paperSize || '80mm'} onChange={set('paperSize')}>

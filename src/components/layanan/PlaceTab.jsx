@@ -6,12 +6,11 @@ import { writeInBackground } from '../../utils/firestoreWrite';
 import { isAvailableAt, nextOrder, orgCollection, PLACE_KINDS } from './layananUtils';
 import { useLayananActions } from './useLayananActions';
 import RowActions from './RowActions';
-import StudioForm from './StudioForm';
 
 /**
  * Tab Ruangan / Photobooth (logika sama dengan PlaceTab Snapme_Desktop): tambah nama baru, urutkan, arsipkan.
  * Jumlah paket = paket yang bisa dipilih di ruangan ini saat membuat booking di Timeline.
- * Ruangan punya batas orang (maxPeople, diisi lewat StudioForm) dan saklar timer (studioEnabled + onToggleStudio dari useStudioTimers, field timerEnabled). Sama dengan
+ * Ruangan punya saklar timer (studioEnabled + onToggleStudio dari useStudioTimers, field timerEnabled). Sama dengan
  * Desktop, owner boleh menyalakan/mematikan timer walau tidak bisa mengubah data lain.
  */
 export default function PlaceTab({ kind, items, packages, canEdit, orgId, ownerId, studioEnabled, onToggleStudio }) {
@@ -21,7 +20,6 @@ export default function PlaceTab({ kind, items, packages, canEdit, orgId, ownerI
   const { archive, reorder } = useLayananActions(orgId);
   const [draft, setDraft] = useState('');
   const [error, setError] = useState('');
-  const [editing, setEditing] = useState(null); // ruangan yang batas orangnya sedang diubah
   const noun = label.toLowerCase();
   const sortable = canEdit && items.length > 1;
 
@@ -91,7 +89,6 @@ export default function PlaceTab({ kind, items, packages, canEdit, orgId, ownerI
                   <span className="lyn-row-title">{item.name}</span>
                   <span className={`lyn-row-meta${available.length ? '' : ' is-warning'}`}>
                     {available.length ? `${available.length} paket tersedia` : 'Belum ada paket'}
-                    {item.maxPeople > 0 && ` · Maks. ${item.maxPeople} orang`}
                   </span>
                 </div>
                 {isStudio && (
@@ -104,20 +101,12 @@ export default function PlaceTab({ kind, items, packages, canEdit, orgId, ownerI
                     />
                   </label>
                 )}
-                {canEdit && (
-                  <RowActions
-                    name={item.name}
-                    onEdit={isStudio ? () => setEditing(item) : undefined}
-                    onArchive={() => archive(collectionName, item, label)}
-                  />
-                )}
+                {canEdit && <RowActions name={item.name} onArchive={() => archive(collectionName, item, label)} />}
               </>
             );
           }}
         />
       )}
-
-      {editing && <StudioForm studio={editing} orgId={orgId} onClose={() => setEditing(null)} />}
     </Card>
   );
 }

@@ -69,7 +69,7 @@ function cached(cache, key, maxAge, read) {
   return entry.value;
 }
 
-/** orgId → katalog mentah: { settings, openingHours, studios, packages, extras: [{ source, category, item }] }. */
+/** orgId → katalog mentah: { settings, waNumber, openingHours, studios, packages, extras: [{ source, category, item }] }. */
 const catalogCache = new Map();
 /** orgId → kapan terakhir ketahuan tertutup. Terpisah supaya id ngawur tidak mengusir katalog yang sungguhan. */
 const closedCache = new Map();
@@ -78,17 +78,26 @@ const retryCache = new Map();
 /** `orgId/tanggal` → { bookings, holds }. */
 const dayCache = new Map();
 
+/**
+ * { settings, waNumber } bila webnya buka. Dibaca berurutan sebelum katalog: id ngawur atau saklar mati hanya memakan satu
+ * bacaan, dan studio tanpa nomor yang sah (customer tidak punya tujuan mengirim bookingnya) dua.
+ */
+async function readOpenSettings(org) {
+  const read = async (name) => (await counted(org.collection('settings').doc(name).get())).data();
+  const settings = await read('booking');
+  rules.requireOpen(settings);
+  const waNumber = rules.waNumberOf(await read('kasir'));
+  if (!waNumber) throw rules.closedBooking();
+  return { settings, waNumber };
+}
+
 async function readCatalog(orgId) {
   requireBudget();
   const org = orgRef(orgId);
-  // Saklarnya dibaca lebih dulu: id ngawur atau web yang ditutup hanya memakan satu bacaan
-  const settings = (await counted(org.collection('settings').doc('booking').get())).data();
-  try {
-    rules.requireOpen(settings);
-  } catch (err) {
-    remember(closedCache, orgId, true);
+  const { settings, waNumber } = await readOpenSettings(org).catch((err) => {
+    if (err.code === 'closed') remember(closedCache, orgId, true);
     throw err;
-  }
+  });
   const sources = Object.keys(rules.EXTRA_SOURCES);
   const [attendance, studios, packages, ...extras] = await Promise.all([
     counted(org.collection('settings').doc('attendance').get()),
@@ -96,6 +105,7 @@ async function readCatalog(orgId) {
   ]);
   return {
     settings,
+    waNumber,
     openingHours: attendance.data()?.openingHours,
     studios: studios.docs.map(docOf),
     packages: packages.docs.map(docOf),
@@ -252,7 +262,7 @@ async function reserve({ orgId, body, client }) {
   const asked = rules.parseReserve(body);
   const { date, people, starts, name } = asked;
   const catalogNow = await catalogWith(orgId, asked);
-  const { openingHours, studios } = catalogNow;
+  const { waNumber, openingHours, studios } = catalogNow;
   if (!catalogNow.packages.some((p) => p.id === asked.packageId)) throw rules.unknownPackage();
   const org = orgRef(orgId);
   const requests = org.collection('bookingRequests');
@@ -282,7 +292,7 @@ async function reserve({ orgId, body, client }) {
       if (!rules.isSameRequest(saved, asked)) throw invalid('Isi booking berubah. Pilih jamnya lagi, ya.');
       if (saved.status === 'replaced') throw invalid('Booking ini sudah diganti dengan pilihan yang baru.');
       // Jawaban sebelumnya hilang di jalan: jamnya masih ditahan, atau malah sudah di-acc
-      if (saved.status === 'accepted' || rules.isHeld(saved, now)) return rules.reserveReply(ref.id, saved, settings, now);
+      if (saved.status === 'accepted' || rules.isHeld(saved, now)) return rules.reserveReply(ref.id, saved, waNumber, now);
     }
     rules.requireOpen(settings);
     const pkg = packageSnap.exists ? docOf(packageSnap) : null;
@@ -344,7 +354,7 @@ async function reserve({ orgId, body, client }) {
     // holdUntil 0: yang selesai tidak ikut terbaca lagi di liveHolds
     if (previousRef) tx.update(previousRef, { status: 'replaced', replacedBy: ref.id, holdUntil: 0 });
     tx.set(dayRef, { rev: (daySnap.data()?.rev || 0) + 1 });
-    return rules.reserveReply(ref.id, request, settings, now);
+    return rules.reserveReply(ref.id, request, waNumber, now);
   };
   try {
     const reply = await db().runTransaction(hold, TRANSACTION);

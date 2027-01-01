@@ -78,6 +78,10 @@
 .lyn-switch-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
 .lyn-switch-text .form-label { color: var(--text-primary); }
 .lyn-switch .switch { flex: none; }
+.lyn-limits { display: flex; flex-direction: column; gap: var(--space-2); }
+.lyn-limit { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); }
+.lyn-limit label { min-width: 0; overflow-wrap: anywhere; }
+.lyn-limit .input { flex: none; width: 132px; }
 .lyn-web { padding-top: var(--space-4); border-top: 1px solid var(--border-subtle); }
 .lyn-web-title { font-size: var(--fs-md); font-weight: var(--fw-semibold); color: var(--text-primary); }
 .lyn-image-field { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-2); }

@@ -2,6 +2,7 @@
 import { collection, doc, updateDoc, writeBatch } from 'firebase/firestore';
 import { Camera, CupSoda, DoorOpen, PackagePlus, UtensilsCrossed } from 'lucide-react';
 import { db } from '../../firebase';
+import { positiveInt } from '../../utils/bookingSessions';
 
 export const orgCollection = (orgId, name) => collection(db, 'organizations', orgId, name);
 export const orgDoc = (orgId, name, id) => doc(db, 'organizations', orgId, name, id);
@@ -71,6 +72,24 @@ export const isWebVisible = (item, webDefault = true) => item?.webVisible ?? web
 
 /** Lokasi hanya photobooth: paketnya tidak ikut web booking (photobooth diarahkan ke chat admin). */
 export const isPhotoboothOnly = ({ studios, photobooths }) => !studios?.length && !!photobooths?.length;
+
+/** Ruangan (dari daftar yang belum diarsipkan) tempat paket ini berlaku; hanya photobooth = kosong. */
+export const roomsOf = (pkg, studios) => studios.filter((studio) => isAvailableAt(pkg, 'ruangan', studio.id));
+
+/** Batas orang paket untuk disimpan (maxPeopleByStudio): hanya ruangan aktif yang berlaku dan isiannya ada. */
+export function limitsToSave(limits, locations, studioIndex) {
+  const roomIds = activeIds(Object.keys(limits), studioIndex).filter((id) => isAvailableAt(locations, 'ruangan', id));
+  const entries = roomIds.map((id) => [id, positiveInt(limits[id])]);
+  return Object.fromEntries(entries.filter(([, limit]) => limit !== null));
+}
+
+/** Ringkasan batas orang: "Maks. 6 orang" bila semua ruangan sama, selain itu disebut per ruangan; '' = tanpa batas. */
+export function describeLimits(pkg, studios) {
+  const rooms = roomsOf(pkg, studios).map(({ id, name }) => ({ name, limit: positiveInt(pkg.maxPeopleByStudio?.[id]) }));
+  if (!rooms.some(({ limit }) => limit)) return '';
+  if (rooms.every(({ limit }) => limit === rooms[0].limit)) return `Maks. ${rooms[0].limit} orang`;
+  return rooms.map(({ name, limit }) => `${name} ${limit ? `maks. ${limit}` : 'tanpa batas'}`).join(' · ');
+}
 
 /** order untuk dokumen baru: setelah order terbesar (jumlah item bisa lebih kecil bila ada yang diarsipkan). */
 export const nextOrder = (items) => Math.max(-1, ...items.map((item) => item.order)) + 1;
