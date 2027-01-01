@@ -138,8 +138,10 @@ const sheetsReply = (sheets, rev, photos) => ({
 });
 
 /** Jawaban `status`. version = sidik isinya: `wait` menjawab begitu sidiknya berbeda dari yang dipegang HP. */
-function statusReply(ctx, bookingSnap, orderSnap, photos) {
+function statusReply(ctx, bookingSnap, orderSnap) {
   const booking = bookingOf(bookingSnap, ctx.token);
+  const canDownload = rules.canDownload(booking);
+  const photos = rules.photosForPhone(ctx.gallery, booking);
   const reply = {
     mode: rules.modeOf(booking, Date.now()),
     booking: {
@@ -147,7 +149,8 @@ function statusReply(ctx, bookingSnap, orderSnap, photos) {
       date: booking.date || ctx.gallery.date || null,
     },
     needsPhone: !rules.phoneOf(booking), // web hanya menanyakan nomor bila booking belum punya
-    driveLink: rules.driveLinkOf(ctx.gallery, booking),
+    canDownload,
+    driveLink: canDownload ? rules.driveLinkOf(ctx.gallery, booking) : null, // folder Drive berisi semua foto asli
     ...sheetsReply(rules.sheetsOf(booking.printData), booking.printRev, ctx.photos),
     printedSheets: Array.isArray(booking.printedSheets) ? booking.printedSheets : [],
     orders: orderSnap.docs
@@ -161,7 +164,7 @@ function statusReply(ctx, bookingSnap, orderSnap, photos) {
 async function status(body) {
   const ctx = await loadGallery(body.token);
   const [snap, orderSnap] = await Promise.all([ctx.bookingRef.get(), ordersQuery(ctx).get()]);
-  return statusReply(ctx, snap, orderSnap, rules.photosForPhone(ctx.gallery));
+  return statusReply(ctx, snap, orderSnap);
 }
 
 async function open(body) {
@@ -171,8 +174,9 @@ async function open(body) {
     ordersQuery(ctx).get(),
     templatesOf(ctx.orgId),
   ]);
-  const photos = rules.photosForPhone(ctx.gallery);
-  return { ...statusReply(ctx, snap, orderSnap, photos), photos, templates: [...templates.values()] };
+  const reply = statusReply(ctx, snap, orderSnap);
+  const photos = rules.photosForPhone(ctx.gallery, bookingOf(snap, ctx.token));
+  return { ...reply, photos, templates: [...templates.values()] };
 }
 
 /**
@@ -187,7 +191,6 @@ function wait(body, onHangUp = () => {}) {
     const stops = [];
     let isDone = false;
     let ctx = null;
-    let photos = null;
     let bookingSnap = null;
     let orderSnap = null;
 
@@ -202,7 +205,7 @@ function wait(body, onHangUp = () => {}) {
     const check = () => {
       if (isDone || !bookingSnap || !orderSnap) return;
       try {
-        const reply = statusReply(ctx, bookingSnap, orderSnap, photos);
+        const reply = statusReply(ctx, bookingSnap, orderSnap);
         if (reply.version !== version) finish(resolve, reply);
       } catch (err) {
         fail(err);
@@ -233,7 +236,6 @@ function wait(body, onHangUp = () => {}) {
         if (isDone) return;
         const isFirst = !ctx;
         ctx = next;
-        photos = rules.photosForPhone(next.gallery);
         if (isFirst) listenToBooking();
         else check();
       } catch (err) {

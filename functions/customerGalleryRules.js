@@ -138,8 +138,15 @@ function photoNameOf(source, photos) {
   return known ? known.n : `drive-${driveId || 'lama'}`;
 }
 
-/** Foto galeri untuk HP, terurut nama. Foto kecilnya di Google Drive (f = ID file), sesuai kontrak §8. */
-function photosForPhone(gallery) {
+/** Foto baru boleh diunduh setelah booking lunas. */
+const canDownload = (booking) => booking.paid === true;
+
+/**
+ * Foto galeri untuk HP, terurut nama. Foto kecilnya di Google Drive (f = ID file), sesuai kontrak §8. Alamat foto asli
+ * hanya dikirim bila booking sudah lunas dan fotonya sudah selesai diedit.
+ */
+function photosForPhone(gallery, booking) {
+  const isOpen = canDownload(booking);
   return Object.entries(gallery.photos || {})
     .filter(([, p]) => isDriveId(p.f))
     .map(([key, p]) => ({
@@ -151,7 +158,7 @@ function photosForPhone(gallery) {
       ...(p.t && { mini: p.t }), // WebP mini (base64) yang tampil selagi foto dari Drive ditunggu
       edited: p.e === true,
       // File asli apa adanya. Alamat unduhan Drive yang biasa menolak diambil dari halaman web (unduh banyak)
-      downloadUrl: isDriveId(p.d) ? `https://lh3.googleusercontent.com/d/${p.d}=d` : null,
+      downloadUrl: isOpen && p.e === true && isDriveId(p.d) ? `https://lh3.googleusercontent.com/d/${p.d}=d` : null,
     }))
     .sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }));
 }
@@ -449,6 +456,7 @@ module.exports = {
   RequestError,
   applyOps,
   buildSheet,
+  canDownload,
   closedGallery,
   driveLinkOf,
   fingerprint,
