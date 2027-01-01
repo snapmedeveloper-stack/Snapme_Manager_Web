@@ -183,6 +183,13 @@ service cloud.firestore {
         allow read, create, update: if isMember(orgId) || isAdmin();
         allow delete: if isOwner(orgId) || isAdmin();
       }
+      // Permintaan booking dari web (Desktop_Snapme_Operator/docs/RENCANA_BOOKING_WEB.md §3): dibuat dan diubah statusnya
+      // hanya oleh function customerBooking; PC server WhatsApp mencatat nomor pengirimnya. bookingDays (kunci per
+      // tanggal) sengaja tidak punya aturan: tertutup untuk semua klien.
+      match /bookingRequests/{code} {
+        allow read: if isMember(orgId) || isAdmin();
+        allow update: if isMember(orgId) && onlyChanges(['customerPhone', 'chatId', 'receivedAt']);
+      }
       match /chats/{id} {
         allow read, write: if isMember(orgId) || isAdmin();
       }

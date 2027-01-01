@@ -12,6 +12,7 @@ import PackageAdjustSheet from '../components/timeline/PackageAdjustSheet';
 import { isPhotoboothId } from '../components/timeline/bookingForm';
 import OnDutyBar from '../components/timeline/OnDutyBar';
 import { useTimelineData } from '../components/timeline/useTimelineData';
+import { packagePriceFields } from '../utils/bookingSessions';
 import { getLocalDateString } from '../utils/format';
 import { normalizePhoneNumber } from '../utils/phone';
 import {
@@ -182,6 +183,7 @@ export default function Timeline({ orgId, userMeta, managerId, managerIds }) {
     const updated = { ...live, ...edits };
     if ('studio' in edits || 'package' in edits) {
       const pkg = packages.find((p) => p.name === updated.package);
+      if ('package' in edits) Object.assign(updated, packagePriceFields(live, pkg));
       if (pkg && !isOfferedAt(pkg, updated.studio, isPhotoboothId(photobooths, updated.studio))) {
         return `Paket ${pkg.name} tidak tersedia di ${placeName(updated.studio, studios, photobooths)}. Pilih paket lain.`;
       }
@@ -245,7 +247,9 @@ export default function Timeline({ orgId, userMeta, managerId, managerIds }) {
       return;
     }
     const next = applyDrop(bookings, { ...drag, currentMin: placed.min, pushes: placed.pushes }).map((b) =>
-      packageName && b.id === drag.id ? { ...b, package: packageName } : b,
+      packageName && b.id === drag.id
+        ? { ...b, package: packageName, ...packagePriceFields(b, packages.find((p) => p.name === packageName)) }
+        : b,
     );
     save(next, 'Jadwal digeser.');
   };

@@ -3,7 +3,7 @@ import { Package, Plus } from 'lucide-react';
 import { Button, Card, EmptyState, SortableList } from '../ui';
 import { PACKAGE_FALLBACK_COLOR } from '../../constants/colors';
 import { formatRupiah } from '../../utils/format';
-import { nextOrder } from './layananUtils';
+import { isPhotoboothOnly, isWebVisible, nextOrder } from './layananUtils';
 import { useLayananActions } from './useLayananActions';
 import LocationBadges from './LocationBadges';
 import PackageForm from './PackageForm';
@@ -49,6 +49,8 @@ export default function PackageTab({ packages, places, canEdit, orgId, ownerId }
                 <span className="lyn-row-meta num">
                   {pkg.duration || 30} menit · {pkg.price ? formatRupiah(pkg.price) : 'Harga belum diisi'}
                   {pkg.handlerFee > 0 && ` · Fee ${formatRupiah(pkg.handlerFee)}`}
+                  {pkg.maxPeople > 0 && ` · Maks. ${pkg.maxPeople} orang`}
+                  {!isWebVisible(pkg) && !isPhotoboothOnly(pkg) && ' · Tidak tampil di web'}
                 </span>
                 <LocationBadges item={pkg} places={places} />
               </div>

@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { Plus } from 'lucide-react';
 import { Badge, Button, Card, EmptyState } from '../ui';
 import { formatRupiah } from '../../utils/format';
-import { PRODUCT_KINDS } from './layananUtils';
+import { isWebVisible, PRODUCT_KINDS } from './layananUtils';
 import { useLayananActions } from './useLayananActions';
 import LocationBadges from './LocationBadges';
 import ProductForm from './ProductForm';
@@ -14,7 +14,7 @@ import RowActions from './RowActions';
  * lewat ProductForm, arsipkan. Makanan & minuman menampilkan stok (dikurangi Kasir saat terjual).
  */
 export default function ProductTab({ kind, items, places, canEdit, orgId, ownerId }) {
-  const { collection: collectionName, label, icon, description, hasStock, hasLocations } = PRODUCT_KINDS[kind];
+  const { collection: collectionName, label, icon, description, hasStock, hasLocations, webDefault } = PRODUCT_KINDS[kind];
   const { archive } = useLayananActions(orgId);
   const [editing, setEditing] = useState(null); // null = form tertutup, { item: null } = produk baru
 
@@ -40,6 +40,8 @@ export default function ProductTab({ kind, items, places, canEdit, orgId, ownerI
                 <span className="lyn-row-meta num">
                   {item.price ? formatRupiah(item.price) : 'Gratis'}
                   {hasStock && (item.stock > 0 ? ` · Stok ${item.stock}` : '')}
+                  {/* Hanya yang berbeda dari bawaan jenisnya, supaya daftar tidak penuh keterangan yang sama */}
+                  {isWebVisible(item, webDefault) !== webDefault && (webDefault ? ' · Tidak tampil di web' : ' · Tampil di web')}
                 </span>
                 {hasStock && !(item.stock > 0) && (
                   <span className="lyn-badges">

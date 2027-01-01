@@ -3,20 +3,28 @@ import { useId, useState } from 'react';
 import { addDoc, updateDoc } from 'firebase/firestore';
 import { Button, ColorPicker, Modal, useToast } from '../ui';
 import { DEFAULT_CATEGORY_COLOR, PACKAGE_FALLBACK_COLOR } from '../../constants/colors';
+import { positiveInt } from '../../utils/bookingSessions';
 import { writeInBackground } from '../../utils/firestoreWrite';
-import { initialLocations, orgCollection, orgDoc } from './layananUtils';
+import ImageField from './ImageField';
+import { initialLocations, isPhotoboothOnly, isWebVisible, orgCollection, orgDoc } from './layananUtils';
 import LocationPicker from './LocationPicker';
+import { useImageField } from './useImageField';
+import WebSwitch from './WebSwitch';
 
 const DEFAULT_DURATION = 30;
+const MAX_WEB_DESCRIPTION = 300;
 
 /**
  * Form tambah/edit paket layanan (pkg = null untuk paket baru).
  * Paket baru ditaruh paling akhir (order = nextOrder). Warna lama paket di luar 8 warna kategori tetap dipertahankan.
  * Simpan tidak menunggu server: modal langsung tertutup (tidak bisa tersimpan dua kali, tidak mengunci saat offline).
+ * Kecuali unggah foto paket, yang ditunggu dan bisa dibatalkan (sama dengan ProductForm).
  */
 export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, onClose }) {
   const formId = useId();
   const toast = useToast();
+  const imageField = useImageField({ orgId, folder: 'packages', initial: pkg?.image });
+  const { uploading } = imageField;
   const [form, setForm] = useState(() => ({
     name: pkg?.name || '',
     price: pkg?.price != null ? String(pkg.price) : '',
@@ -24,6 +32,9 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
     handlerFee: pkg?.handlerFee ? String(pkg.handlerFee) : '',
     color: pkg ? pkg.color || PACKAGE_FALLBACK_COLOR : DEFAULT_CATEGORY_COLOR,
     locations: initialLocations(pkg, places),
+    webVisible: isWebVisible(pkg),
+    maxPeople: pkg?.maxPeople ? String(pkg.maxPeople) : '',
+    webDescription: pkg?.webDescription || '',
   }));
   const set = (key) => (value) => setForm((f) => ({ ...f, [key]: value }));
   const name = form.name.trim();
@@ -32,9 +43,11 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
   // Fee tidak boleh melebihi harga paket (aturan yang sama dipakai Kasir saat fee diubah)
   const feeTooHigh = handlerFee > price;
 
-  const handleSubmit = (e) => {
+  const handleSubmit = async (e) => {
     e.preventDefault();
-    if (!name || feeTooHigh) return;
+    if (!name || feeTooHigh || uploading) return;
+    const image = await imageField.upload();
+    if (image === null) return; // gagal atau dibatalkan saat mengunggah: jangan simpan apa pun
     const fields = {
       name,
       price,
@@ -43,6 +56,10 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
       studios: form.locations.studios,
       photobooths: form.locations.photobooths,
       color: form.color,
+      webVisible: form.webVisible,
+      maxPeople: positiveInt(form.maxPeople),
+      webDescription: form.webDescription.trim().slice(0, MAX_WEB_DESCRIPTION),
+      image,
     };
     writeInBackground(
       () =>
@@ -68,7 +85,7 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
       footer={
         <>
           <Button onClick={onClose}>Batal</Button>
-          <Button type="submit" form={formId} variant="primary" disabled={!name || feeTooHigh}>
+          <Button type="submit" form={formId} variant="primary" loading={uploading} disabled={!name || feeTooHigh}>
             {pkg ? 'Simpan Perubahan' : 'Tambah Paket'}
           </Button>
         </>
@@ -133,6 +150,51 @@ export default function PackageForm({ pkg, places, orgId, ownerId, nextOrder, on
           <ColorPicker value={form.color} onChange={set('color')} ariaLabel="Warna paket" />
         </div>
         <LocationPicker places={places} value={form.locations} onChange={set('locations')} />
+        <section className="lyn-web form-stack" aria-labelledby={`${formId}-web`}>
+          <h3 id={`${formId}-web`} className="lyn-web-title">
+            Web booking
+          </h3>
+          {isPhotoboothOnly(form.locations) ? (
+            <span className="form-hint">Paket photobooth tidak tampil di web; customer diarahkan ke chat admin.</span>
+          ) : (
+            <>
+              <WebSwitch
+                checked={form.webVisible}
+                onChange={set('webVisible')}
+                hint="Customer bisa memilih paket ini saat booking sendiri."
+              />
+              <div className="form-group">
+                <label htmlFor={`${formId}-people`}>Maks. orang</label>
+                <input
+                  id={`${formId}-people`}
+                  className="input"
+                  type="number"
+                  inputMode="numeric"
+                  min="1"
+                  placeholder="Kosong = tanpa batas"
+                  value={form.maxPeople}
+                  onChange={(e) => set('maxPeople')(e.target.value)}
+                />
+                <span className="form-hint">Batas orang ruangannya tetap berlaku.</span>
+              </div>
+              <div className="form-group">
+                <label htmlFor={`${formId}-web-description`}>Keterangan di web</label>
+                <textarea
+                  id={`${formId}-web-description`}
+                  className="textarea"
+                  maxLength={MAX_WEB_DESCRIPTION}
+                  placeholder="cth. Termasuk 2 cetak 4R dan semua file"
+                  value={form.webDescription}
+                  onChange={(e) => set('webDescription')(e.target.value)}
+                />
+                <span className="form-hint num">
+                  {form.webDescription.length}/{MAX_WEB_DESCRIPTION}
+                </span>
+              </div>
+              <ImageField label="Foto paket" field={imageField} />
+            </>
+          )}
+        </section>
       </form>
     </Modal>
   );

@@ -32,7 +32,10 @@ export const PLACE_KINDS = {
   },
 };
 
-/** Produk yang dijual di Kasir & Timeline. Makanan/minuman punya stok; item tambahan punya lokasi berlaku. */
+/**
+ * Produk yang dijual di Kasir & Timeline. Makanan/minuman punya stok; item tambahan punya lokasi berlaku.
+ * webDefault = tampil di web booking bila webVisible belum diisi: item tambahan tidak, karena sebagian berupa biaya.
+ */
 export const PRODUCT_KINDS = {
   addon: {
     collection: 'add_ons',
@@ -41,6 +44,7 @@ export const PRODUCT_KINDS = {
     description: 'Produk tambahan opsional untuk customer, mis. Extra Print atau Soft Copy.',
     hasStock: false,
     hasLocations: true,
+    webDefault: false,
   },
   makanan: {
     collection: 'makanan',
@@ -49,6 +53,7 @@ export const PRODUCT_KINDS = {
     description: 'Makanan yang dijual di Kasir beserta stoknya.',
     hasStock: true,
     hasLocations: false,
+    webDefault: true,
   },
   minuman: {
     collection: 'minuman',
@@ -57,8 +62,15 @@ export const PRODUCT_KINDS = {
     description: 'Minuman yang dijual di Kasir beserta stoknya.',
     hasStock: true,
     hasLocations: false,
+    webDefault: true,
   },
 };
+
+/** Saklar "Tampil di web" paket/produk; belum pernah diisi = nilai bawaan jenisnya. */
+export const isWebVisible = (item, webDefault = true) => item?.webVisible ?? webDefault;
+
+/** Lokasi hanya photobooth: paketnya tidak ikut web booking (photobooth diarahkan ke chat admin). */
+export const isPhotoboothOnly = ({ studios, photobooths }) => !studios?.length && !!photobooths?.length;
 
 /** order untuk dokumen baru: setelah order terbesar (jumlah item bisa lebih kecil bila ada yang diarsipkan). */
 export const nextOrder = (items) => Math.max(-1, ...items.map((item) => item.order)) + 1;

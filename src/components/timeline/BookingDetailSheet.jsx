@@ -3,6 +3,7 @@ import { Check, Copy, ExternalLink, MessageCircle, Trash2 } from 'lucide-react';
 import { Badge, Button, Modal, Select, TimeInput, useToast } from '../ui';
 import { STATUS_TONE } from '../../constants/status';
 import { bookingStage, PHOTOBOOTH_STAGES, STUDIO_STAGES, stageLabel } from '../../utils/bookingStage';
+import { positiveInt, sessionDuration, sessionPeopleTexts, sessionsOf } from '../../utils/bookingSessions';
 import { buildBookingTicket, whatsappShareLink } from '../../utils/bookingTicket';
 import { copyText } from '../../utils/clipboard';
 import {
@@ -19,7 +20,18 @@ import PlaceSelect from './PlaceSelect';
 import { changeAddOnQty, isPhotoboothId } from './bookingForm';
 
 // Field booking yang bisa diubah dari sheet ini (sisanya ditulis Snapme_Desktop: datang, bayar, upload, …)
-const EDITABLE = ['customerName', 'waNumber', 'studio', 'startHour', 'startMin', 'duration', 'package', 'addOns'];
+const EDITABLE = [
+  'customerName',
+  'waNumber',
+  'studio',
+  'startHour',
+  'startMin',
+  'duration',
+  'package',
+  'sessions',
+  'people',
+  'addOns',
+];
 
 /**
  * Detail booking. original = booking saat sheet dibuka (isi awal form); live = booking terbaru dari Firestore,
@@ -76,10 +88,31 @@ export default function BookingDetailSheet({
     setError('');
   };
 
+  // Durasi mengikuti jumlah sesi (durasi paket × sesi); isian yang sedang kosong dihitung sebagai jumlah semula
+  const changeSessions = (value) => {
+    setForm((f) => ({
+      ...f,
+      sessions: value,
+      duration: sessionDuration(original, {
+        sessions: positiveInt(value) ?? sessionsOf(original),
+        package: f.package,
+        pkg: packages.find((p) => p.name === f.package),
+      }),
+    }));
+    setError('');
+  };
+
   const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    const message = await onSave({ ...form, duration });
+    const sessions = positiveInt(form.sessions) ?? sessionsOf(original);
+    const message = await onSave({
+      ...form,
+      duration,
+      // Booking lama tanpa field ini tidak ikut ditulis bila nilainya tidak diubah
+      sessions: sessions === sessionsOf(original) ? original.sessions : sessions,
+      people: positiveInt(form.people) ?? undefined,
+    });
     setSaving(false);
     if (message) setError(message);
   };
@@ -123,6 +156,9 @@ export default function BookingDetailSheet({
             WA terkirim
           </Badge>
         )}
+        {sessionPeopleTexts(live).map((text) => (
+          <Badge key={text}>{text}</Badge>
+        ))}
       </div>
       {live.driveLink && (
         <a className="btn btn-sm tl-drive-link" href={live.driveLink} target="_blank" rel="noopener noreferrer">
@@ -230,6 +266,37 @@ export default function BookingDetailSheet({
               value={form.duration}
               onChange={(e) => set('duration')(e.target.value)}
               onBlur={() => set('duration')(duration)}
+              disabled={readOnly}
+            />
+          </div>
+        </div>
+        <div className="tl-form-row">
+          <div className="form-group">
+            <label htmlFor="tl-detail-sessions">Jumlah sesi</label>
+            <input
+              id="tl-detail-sessions"
+              className="input num"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              value={form.sessions ?? 1}
+              onChange={(e) => changeSessions(e.target.value)}
+              onBlur={() => set('sessions')(positiveInt(form.sessions) ?? sessionsOf(original))}
+              disabled={readOnly}
+            />
+            {!readOnly && <span className="form-hint">Durasi ikut berubah.</span>}
+          </div>
+          <div className="form-group">
+            <label htmlFor="tl-detail-people">Jumlah orang</label>
+            <input
+              id="tl-detail-people"
+              className="input num"
+              type="number"
+              inputMode="numeric"
+              min="1"
+              placeholder="-"
+              value={form.people ?? ''}
+              onChange={(e) => set('people')(e.target.value)}
               disabled={readOnly}
             />
           </div>

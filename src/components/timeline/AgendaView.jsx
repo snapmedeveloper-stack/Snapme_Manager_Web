@@ -1,6 +1,7 @@
 import { Check, Plus } from 'lucide-react';
 import { Badge, Button } from '../ui';
 import { STATUS_TONE } from '../../constants/status';
+import { sessionPeopleTexts } from '../../utils/bookingSessions';
 import { formatTimeRange, packageColor, scheduleState } from '../../utils/timeline';
 
 const STATE_LABEL = { active: 'Berjalan', done: 'Lewat' };
@@ -18,7 +19,7 @@ function BookingCard({ booking, packages, isToday, onOpen }) {
       <span className="tl-card-time num">{formatTimeRange(booking.startHour, booking.startMin, booking.duration)}</span>
       <span className="tl-card-name">{booking.customerName || '-'}</span>
       <span className="tl-card-meta">
-        {booking.package || 'Tanpa paket'} · {booking.duration} menit
+        {[booking.package || 'Tanpa paket', ...sessionPeopleTexts(booking), `${booking.duration} menit`].join(' · ')}
       </span>
       {(STATE_LABEL[state] || booking.arrivedAt) && (
         <span className="tl-card-badges">

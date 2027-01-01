@@ -12,6 +12,7 @@ import {
   packageColor,
   timelineMin,
 } from '../../utils/timeline';
+import { sessionPeopleTexts } from '../../utils/bookingSessions';
 import { useTimelineDrag } from './useTimelineDrag';
 
 const ZOOM_DEFAULT = 160; // piksel per jam
@@ -138,7 +139,9 @@ export default function TimelineView({ bookings, places, packages, isToday, canE
                         <span className="tlh-block-name-text">{booking.customerName || '-'}</span>
                         {hasAddOns && <PackagePlus size={12} aria-label="Ada item tambahan" />}
                       </span>
-                      <span className="tlh-block-meta">{booking.package || '-'}</span>
+                      <span className="tlh-block-meta">
+                        {[booking.package || '-', ...sessionPeopleTexts(booking)].join(' · ')}
+                      </span>
                       <span className="tlh-block-meta num">{formatTimeRange(booking.startHour, booking.startMin, duration)}</span>
                     </span>
                     {/* Penanda status datang (sama dengan tombol Datang di Desktop). Hanya penanda: menandai datang

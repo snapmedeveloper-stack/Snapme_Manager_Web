@@ -332,3 +332,6 @@ exports.attendanceDevice = require('./attendanceDevice').attendanceDevice;
 exports.customerGallery = require('./customerGallery').customerGallery;
 exports.customerGalleryWait = require('./customerGallery').customerGalleryWait;
 exports.customerTemplateImage = require('./customerTemplateImage').customerTemplateImage;
+
+// Web customer: booking studio (lihat customerBooking.js)
+exports.customerBooking = require('./customerBooking').customerBooking;
