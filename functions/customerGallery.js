@@ -18,8 +18,6 @@ const { withSmallImages } = require('./customerTemplateImage');
 const { RequestError } = rules;
 const REGION = 'asia-southeast2';
 const DATABASE = 'default';
-/** Tempat Desktop mengunggah foto kecil (storageBucket di Snapme_Desktop/src/firebase.js). */
-const BUCKET = 'snapme-database.firebasestorage.app';
 const MAX_BODY_BYTES = 256 * 1024;
 const TEMPLATES_MS = 10 * 60 * 1000;
 /** Template yang tidak dikenal dicari ulang paling sering tiap 30 detik: bisa saja baru dibuat staff. */
@@ -137,7 +135,7 @@ async function readStatus(body, { withTemplates = false } = {}) {
     withTemplates ? templatesOf(ctx.orgId) : null,
   ]);
   const booking = bookingOf(snap, ctx.token);
-  const photos = rules.photosForPhone(ctx.gallery, ctx.token, BUCKET);
+  const photos = rules.photosForPhone(ctx.gallery);
   const reply = {
     mode: rules.modeOf(booking, Date.now()),
     booking: {

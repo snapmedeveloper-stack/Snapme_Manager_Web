@@ -28,16 +28,12 @@ service firebase.storage {
         || (request.resource.contentType.matches('image/.*') && request.resource.size < 20 * 1024 * 1024);
     }
 
-    // Gambar per organisasi: organizations/{orgId}/{add_ons|makanan|minuman|templates|galleries}/...
+    // Gambar per organisasi: organizations/{orgId}/{add_ons|makanan|minuman|templates}/...
     match /organizations/{orgId}/{folder}/{path=**} {
       allow read: if isMember(orgId) || isAdmin();
-      // Foto kecil web customer (Snapme_Desktop/docs/RENCANA_PESANAN_WEB.md §8): siapa pun yang tahu alamat lengkapnya
-      // (berisi kode acak galeri) boleh membuka satu file. Hanya 'get': isi folder tetap tidak bisa didaftar.
-      allow get: if folder == 'galleries';
-      // Foto produk diatur owner (Snapme Manager); template (halaman Template) dan foto
-      // kecil galeri juga ditulis Desktop
+      // Foto produk diatur owner (Snapme Manager); template juga dikelola dari halaman Template di Desktop
       allow write: if validImage()
-        && (hasRole(orgId, 'owner') || isAdmin() || (hasRole(orgId, 'studio') && folder in ['templates', 'galleries']));
+        && (hasRole(orgId, 'owner') || isAdmin() || (hasRole(orgId, 'studio') && folder == 'templates'));
     }
   }
 }

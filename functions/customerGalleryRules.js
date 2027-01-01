@@ -136,22 +136,20 @@ function photoNameOf(source, photos) {
   return known ? known.n : `drive-${driveId || 'lama'}`;
 }
 
-/** Foto galeri untuk HP, terurut nama. bucket & lokasi file sesuai kontrak §8. */
-function photosForPhone(gallery, token, bucket) {
+/** Foto galeri untuk HP, terurut nama. Foto kecilnya di Google Drive (f = ID file), sesuai kontrak §8. */
+function photosForPhone(gallery) {
   return Object.entries(gallery.photos || {})
-    .map(([key, p]) => {
-      const path = encodeURIComponent(`organizations/${gallery.orgId}/galleries/${token}/${key}`);
-      return {
-        name: p.n || key,
-        url: `https://firebasestorage.googleapis.com/v0/b/${bucket}/o/${path}?alt=media&v=${encodeURIComponent(p.v ?? '')}`,
-        w: p.w || null,
-        h: p.h || null,
-        edited: p.e === true,
-        downloadUrl: isDriveId(p.d)
-          ? `https://drive.usercontent.google.com/download?id=${p.d}&export=download&confirm=t`
-          : null,
-      };
-    })
+    .filter(([, p]) => isDriveId(p.f))
+    .map(([key, p]) => ({
+      name: p.n || key,
+      url: `https://lh3.googleusercontent.com/d/${p.f}=h1080`,
+      w: p.w || null,
+      h: p.h || null,
+      edited: p.e === true,
+      downloadUrl: isDriveId(p.d)
+        ? `https://drive.usercontent.google.com/download?id=${p.d}&export=download&confirm=t`
+        : null,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name, 'id', { numeric: true }));
 }
 
