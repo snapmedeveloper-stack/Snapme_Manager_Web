@@ -288,7 +288,13 @@ function parseOps(raw) {
     const draft = parseSheet({ ...op.sheet, id: op.sheet?.id ?? op.id });
     // base (hanya 'update') = lembar yang dilihat customer sebelum diubah, untuk mengenali slot mana yang ia ubah
     const hasBase = op.type === 'update' && op.base !== undefined;
-    return { type: op.type, id: draft.id, draft, base: hasBase ? parseSheet({ ...op.base, id: draft.id }) : null };
+    return {
+      type: op.type,
+      id: draft.id,
+      draft,
+      base: hasBase ? parseSheet({ ...op.base, id: draft.id }) : null,
+      after: typeof op.after === 'string' ? op.after : null,
+    };
   });
 }
 
@@ -409,7 +415,9 @@ function applyOps(current, ops, { printedSheets = [], templates, photos }) {
     if (!draft) continue;
     // others memakai susunan awal: foto lembar yang dihapus di kiriman yang sama masih boleh dipindah
     const next = buildSheet(draft, { stored, others: current, templates, photos });
-    sheets = stored ? sheets.map((s) => (s === stored ? next : s)) : [...sheets, next];
+    // after = lembar asal duplikat: salinannya tepat di sebelahnya, sama dengan Print. Asalnya sudah tidak ada = paling akhir
+    const at = sheets.findIndex((s) => s.id === op.after) + 1 || sheets.length;
+    sheets = stored ? sheets.map((s) => (s === stored ? next : s)) : [...sheets.slice(0, at), next, ...sheets.slice(at)];
   }
   if (sheets.length > MAX_SHEETS && sheets.length > current.length) throw tooManySheets();
   return sheets;
