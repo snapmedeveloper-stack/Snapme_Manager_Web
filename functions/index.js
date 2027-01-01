@@ -1,7 +1,5 @@
 const functions = require("firebase-functions");
 const admin = require("firebase-admin");
-const axios = require("axios");
-const PDFDocument = require("pdfkit");
 const { getFirestore } = require('firebase-admin/firestore');
 
 admin.initializeApp();
@@ -171,6 +169,9 @@ exports.generateReport = functions
     console.log(`[generateReport] Filtered=${filteredTxs.length} txs, revenue=${totalNominal}`);
 
     // 5. Charts via QuickChart
+    // axios & pdfkit dimuat di sini: semua function memuat berkas ini, dan pdfkit memperlambat function lain saat bangun
+    const axios = require('axios');
+    const PDFDocument = require('pdfkit');
     let barChartBuf = null;
     let pieChartBuf = null;
     try {

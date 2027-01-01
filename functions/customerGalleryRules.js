@@ -148,6 +148,7 @@ function photosForPhone(gallery) {
       thumbUrl: `https://lh3.googleusercontent.com/d/${p.f}=h200`,
       w: p.w || null,
       h: p.h || null,
+      ...(p.t && { mini: p.t }), // WebP mini (base64) yang tampil selagi foto dari Drive ditunggu
       edited: p.e === true,
       // File asli apa adanya. Alamat unduhan Drive yang biasa menolak diambil dari halaman web (unduh banyak)
       downloadUrl: isDriveId(p.d) ? `https://lh3.googleusercontent.com/d/${p.d}=d` : null,

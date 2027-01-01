@@ -394,7 +394,8 @@ exports.wait = wait;
 exports.customerGallery = functions
   .region(REGION)
   // Alamatnya terbuka untuk umum: jumlah instance dibatasi supaya lonjakan tidak menghabiskan kuota Firestore
-  .runWith({ timeoutSeconds: 30, memory: '256MB', maxInstances: 20 })
+  // 1GB bukan karena memorinya, tetapi jatah CPU-nya: dengan 256MB server butuh ±10 detik untuk bangun
+  .runWith({ timeoutSeconds: 30, memory: '1GB', maxInstances: 20 })
   .https.onRequest(respond((req) => handle(req.path.split('/').filter(Boolean).pop() || '', readBody(req))));
 
 /**
