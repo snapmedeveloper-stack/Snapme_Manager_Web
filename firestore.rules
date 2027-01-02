@@ -43,8 +43,11 @@ service cloud.firestore {
     function isStudio(orgId) {
       return verified() && exists(studioPath()) && studio().get('active', true) != false && studio().orgId == orgId;
     }
+    // Urutannya menentukan biaya, bukan hak: isOwner membaca dokumen organisasi, yang ditulis PC server WhatsApp tiap 2
+    // menit (wa_status.lastPing), dan setiap perubahan dokumen yang dibaca rules ditagih lagi untuk semua listener yang
+    // terpasang. Jadi akun studio (Desktop) selalu diperiksa sebelum isOwner.
     function isMember(orgId) {
-      return isOwner(orgId) || isStudio(orgId);
+      return isStudio(orgId) || isOwner(orgId);
     }
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
@@ -167,10 +170,10 @@ service cloud.firestore {
         && getAfter(/databases/$(database)/documents/inviteCodes/$(request.resource.data.inviteCode)).data.orgId == orgId)
         || isAdmin();
       // Daftar akses Manager (ownerEmails) hanya diubah owner utama
-      allow update: if (isOwner(orgId) && request.resource.data.ownerId == resource.data.ownerId
+      allow update: if (isStudio(orgId) && onlyChanges(['wa_status']))
+        || (ownsOrg(resource.data) && request.resource.data.ownerId == resource.data.ownerId
           && (request.auth.uid == resource.data.ownerId
             || !request.resource.data.diff(resource.data).affectedKeys().hasAny(['ownerEmails'])))
-        || (isStudio(orgId) && onlyChanges(['wa_status']))
         || isAdmin();
       allow delete: if isAdmin();
 
@@ -207,8 +210,8 @@ service cloud.firestore {
       // driveFolders (catatan folder bulan & klaim pembuatannya) ditulis Desktop.
       match /settings/{id} {
         allow read: if isMember(orgId) || isAdmin();
-        allow write: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && !(id in ['kasir', 'attendance', 'drive', 'deviceNames']));
+        allow write: if (isStudio(orgId) && !(id in ['kasir', 'attendance', 'drive', 'deviceNames']))
+          || isOwner(orgId) || isAdmin();
       }
 
       // Layanan & harga: hanya owner. Desktop boleh menyalakan timer ruangan dan mengurangi stok saat menjual.
@@ -231,26 +234,26 @@ service cloud.firestore {
       match /studios/{id} {
         allow read: if isMember(orgId) || isAdmin();
         allow create, delete: if isOwner(orgId) || isAdmin();
-        allow update: if isOwner(orgId) || isAdmin() || (isStudio(orgId) && onlyChanges(['timerEnabled']));
+        allow update: if (isStudio(orgId) && onlyChanges(['timerEnabled'])) || isOwner(orgId) || isAdmin();
       }
       match /makanan/{id} {
         allow read: if isMember(orgId) || isAdmin();
         allow create, delete: if isOwner(orgId) || isAdmin();
-        allow update: if isOwner(orgId) || isAdmin() || (isStudio(orgId) && onlyChanges(['stock']));
+        allow update: if (isStudio(orgId) && onlyChanges(['stock'])) || isOwner(orgId) || isAdmin();
       }
       match /minuman/{id} {
         allow read: if isMember(orgId) || isAdmin();
         allow create, delete: if isOwner(orgId) || isAdmin();
-        allow update: if isOwner(orgId) || isAdmin() || (isStudio(orgId) && onlyChanges(['stock']));
+        allow update: if (isStudio(orgId) && onlyChanges(['stock'])) || isOwner(orgId) || isAdmin();
       }
 
       // Transaksi: Desktop hanya membuat dan membaca 8 hari terakhir (UI 7 hari; sehari cadangan untuk halaman yang
       // terbuka melewati tengah malam). Koreksi & rekap hanya owner.
       match /transactions/{id} {
-        allow read: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && resource.data.createdAt >= request.time - duration.value(8, 'd'));
-        allow create: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && request.resource.data.createdBy == request.auth.uid);
+        allow read: if (isStudio(orgId) && resource.data.createdAt >= request.time - duration.value(8, 'd'))
+          || isOwner(orgId) || isAdmin();
+        allow create: if (isStudio(orgId) && request.resource.data.createdBy == request.auth.uid)
+          || isOwner(orgId) || isAdmin();
         allow update, delete: if isOwner(orgId) || isAdmin();
       }
 
@@ -265,14 +268,14 @@ service cloud.firestore {
       }
       match /attendance/{id} {
         allow read: if isMember(orgId) || isAdmin();
-        allow create: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && validRecord(request.resource.data)
+        allow create: if (isStudio(orgId) && validRecord(request.resource.data)
             && request.resource.data.managerId == studio().managerId
-            && request.resource.data.source == 'desktop' && request.resource.data.deletedAt == null);
-        allow update: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && resource.data.managerId == studio().managerId && nearToday(resource.data.date)
+            && request.resource.data.source == 'desktop' && request.resource.data.deletedAt == null)
+          || isOwner(orgId) || isAdmin();
+        allow update: if (isStudio(orgId) && resource.data.managerId == studio().managerId && nearToday(resource.data.date)
             && validRecord(request.resource.data) && request.resource.data.managerId == resource.data.managerId
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt', 'createdOn', 'source']));
+            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt', 'createdOn', 'source']))
+          || isOwner(orgId) || isAdmin();
         allow delete: if isOwner(orgId) || isAdmin();
       }
 
@@ -302,8 +305,8 @@ service cloud.firestore {
       // dihilangkan dari PC studio. Desktop boleh membaca satu dokumen log cabangnya (get) untuk memastikan kiriman
       // ulang yang ditolak karena dokumennya sudah ada memang sudah tersimpan. Owner membaca semua & menghapus.
       match /appLogs/{logId} {
-        allow get: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && (resource == null || resource.data.managerId == studio().managerId));
+        allow get: if (isStudio(orgId) && (resource == null || resource.data.managerId == studio().managerId))
+          || isOwner(orgId) || isAdmin();
         allow list, delete: if isOwner(orgId) || isAdmin();
         allow create: if isStudio(orgId) && validAppLog(logId, request.resource.data)
           && request.resource.data.managerId == studio().managerId
@@ -313,10 +316,10 @@ service cloud.firestore {
       // Kondisi tiap PC (ditimpa tiap heartbeat). Desktop menulis PC-nya sendiri di cabangnya; owner membaca.
       match /devices/{machineId} {
         allow read: if isMember(orgId) || isAdmin();
-        allow write: if isOwner(orgId) || isAdmin()
-          || (isStudio(orgId) && validDevice(machineId, request.resource.data)
+        allow write: if (isStudio(orgId) && validDevice(machineId, request.resource.data)
             && request.resource.data.managerId == studio().managerId
-            && (resource == null || resource.data.managerId == studio().managerId));
+            && (resource == null || resource.data.managerId == studio().managerId))
+          || isOwner(orgId) || isAdmin();
       }
       // Status "sudah ditangani" per kelompok error (sidik jari); log aslinya tidak pernah diubah.
       match /logIssues/{fingerprint} {

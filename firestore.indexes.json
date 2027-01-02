@@ -131,14 +131,6 @@
       ]
     },
     {
-      "collectionGroup": "appLogs",
-      "queryScope": "COLLECTION",
-      "fields": [
-        { "fieldPath": "opId", "order": "ASCENDING" },
-        { "fieldPath": "occurredAt", "order": "ASCENDING" }
-      ]
-    },
-    {
       "collectionGroup": "messages",
       "queryScope": "COLLECTION",
       "fields": [
