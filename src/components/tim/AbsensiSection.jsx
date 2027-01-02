@@ -7,12 +7,13 @@ import { addRecord, deleteRecord, restoreRecord, updateRecord } from './timData'
 import AttendanceCalendar from './AttendanceCalendar';
 import AttendanceRecap from './AttendanceRecap';
 import DaySheet from './DaySheet';
+import DutyCard from './DutyCard';
 import OpeningHoursCard from './OpeningHoursCard';
 import RecordForm from './RecordForm';
 
 /**
- * Absensi versi owner: kalender kerja, rekap (buka terlambat & lembur dari jam buka cabang), jam buka & tutup, dan
- * koreksi catatan di tanggal mana pun (Snapme Desktop hanya hari ini & kemarin). Catatan yang dihapus tetap terlihat
+ * Absensi versi owner: pilih staff jaga hari ini, kalender kerja, rekap (buka terlambat & lembur dari jam buka cabang), jam buka & tutup, dan
+ * koreksi catatan di tanggal mana pun (Snapme Desktop hanya melihat). Catatan yang dihapus tetap terlihat
  * di rincian tanggal dan bisa dipulihkan.
  */
 export default function AbsensiSection({
@@ -36,7 +37,9 @@ export default function AbsensiSection({
 
   const handleSave = (fields) => {
     if (form.record) {
-      writeInBackground(() => updateRecord(orgId, user, form.record.id, fields), fail('Gagal mengubah catatan'));
+      // Koreksi owner menggantikan jam dari penutupan otomatis: absen sesudahnya tidak boleh menimpanya lagi
+      const changes = form.record.autoEnded ? { ...fields, autoEnded: false } : fields;
+      writeInBackground(() => updateRecord(orgId, user, form.record.id, changes), fail('Gagal mengubah catatan'));
       toast.success('Catatan diubah', fields.staffName);
     } else {
       writeInBackground(() => addRecord(orgId, user, { ...fields, managerId }), fail('Gagal mencatat kerja'));
@@ -57,6 +60,19 @@ export default function AbsensiSection({
 
   return (
     <>
+      <DutyCard
+        key={managerId}
+        orgId={orgId}
+        user={user}
+        managerId={managerId}
+        staff={staff}
+        monthRecords={records}
+        onFix={(record) => {
+          setSelectedDate(record.date);
+          setForm({ record });
+        }}
+      />
+
       <Card
         title={
           <>

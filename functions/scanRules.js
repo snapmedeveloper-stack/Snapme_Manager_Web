@@ -4,7 +4,7 @@
 
 /** Scan ulang secepat ini setelah absen terakhir dianggap jari tertempel dua kali, bukan pulang/masuk lagi. */
 const REPEAT_MIN = 5;
-/** Masuk yang dicatat manual di Desktop paling lama sekian menit setelah scan offline dianggap kedatangan yang sama. */
+/** Masuk yang dipilih owner di Manager paling lama sekian menit setelah scan offline dianggap kedatangan yang sama. */
 const SAME_ARRIVAL_MIN = 30;
 
 const minutesOf = (hhmm) => {
@@ -17,9 +17,10 @@ const minutesOf = (hhmm) => {
  * finger: label jari, 'in' (hanya masuk), 'out' (hanya pulang), atau null (belum dilabeli: masuk/pulang bergantian).
  * Hasil: { result: 'in' | 'out' | 'duplicate' | 'not_in', action: 'create' | 'update' | null, record, fields, kind?, time }
  * - duplicate membawa kind ('in' | 'out') dan jam yang sudah tercatat.
+ * later: absen lain staff itu di tanggal yang sama yang menyusul di kiriman alat yang sama, [{ time, finger }].
  * - not_in: jari pulang dipakai padahal belum absen masuk.
  */
-function decideScan(records, time, finger = null) {
+function decideScan(records, time, finger = null, later = []) {
   const now = minutesOf(time);
   const sorted = [...records].sort((a, b) => minutesOf(a.start) - minutesOf(b.start));
   const current = sorted.filter((r) => minutesOf(r.start) <= now).pop();
@@ -43,8 +44,13 @@ function decideScan(records, time, finger = null) {
       return { result: 'duplicate', kind: 'out', action: null, time: current.end };
     }
   }
-  // Scan saat offline, lalu staff juga menekan "Mulai jaga" di Desktop: majukan jamnya, jangan dobel
-  if (next && minutesOf(next.start) - now <= SAME_ARRIVAL_MIN) {
+  // Scan saat offline, lalu owner juga memilih staff itu di Manager: majukan jamnya, jangan dobel
+  // Owner memilih justru karena alat bermasalah, jadi jaraknya bisa berjam-jam. Kecuali staff sudah absen pulang dulu di
+  // antaranya: itu dua jaga yang berbeda.
+  const wentHome = ({ time: t, finger: f }) =>
+    f !== 'in' && minutesOf(t) < minutesOf(next.start) && minutesOf(t) - now >= (f === 'out' ? 0 : REPEAT_MIN);
+  const isPicked = next?.source === 'manager' && !next.end && !later.some(wentHome);
+  if (next && (isPicked || minutesOf(next.start) - now <= SAME_ARRIVAL_MIN)) {
     return { result: 'in', action: 'update', record: next, fields: { start: time }, time };
   }
   return { result: 'in', action: 'create', fields: { start: time, end: '' }, time };

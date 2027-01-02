@@ -52,15 +52,20 @@ service cloud.firestore {
     function onlyChanges(keys) {
       return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys);
     }
-    // Tanggal kalender 'YYYY-MM-DD' dekat hari ini. Longgar ±3 hari supaya aman lintas zona waktu; batas persis
-    // (hari ini & kemarin) dijaga UI Desktop.
+    // Tanggal kalender 'YYYY-MM-DD' dekat hari ini. Longgar ±3 hari supaya aman lintas zona waktu; Desktop sendiri hanya
+    // menutup jaga hari ini.
     function nearToday(d) {
       return d is string && d.matches('^[0-9]{4}-[0-9]{2}-[0-9]{2}$')
         && timestamp.date(int(d.split('-')[0]), int(d.split('-')[1]), int(d.split('-')[2])) > request.time - duration.value(3, 'd')
         && timestamp.date(int(d.split('-')[0]), int(d.split('-')[1]), int(d.split('-')[2])) < request.time + duration.value(1, 'd');
     }
-    function validRecord(r) {
-      return r.staffId is string && r.start is string && r.end is string && nearToday(r.date);
+    // Penutupan jaga otomatis dari Desktop: catatan masih terbuka, dan hanya jam selesai yang diisi,
+    // tidak sebelum jam mulainya
+    function validAutoEnd(before, after) {
+      return before.end == '' && before.get('deletedAt', null) == null
+        && after.diff(before).affectedKeys().hasOnly(['end', 'autoEnded', 'updatedAt', 'updatedOn'])
+        && after.autoEnded == true && after.end is string && after.end.matches('^([01][0-9]|2[0-3]):[0-5][0-9]$')
+        && after.end >= before.start && after.updatedAt == request.time;
     }
 
     // Satu catatan log aplikasi dari Desktop (bentuk dibuat electron/appLogger.js + pengirim renderer). Rules ikut
@@ -257,7 +262,7 @@ service cloud.firestore {
         allow update, delete: if isOwner(orgId) || isAdmin();
       }
 
-      // Tim: staff & jadwal diatur owner; Desktop mencatat kerja cabangnya di sekitar hari ini, hapus = deletedAt.
+      // Tim: staff, jadwal, dan koreksi catatan kerja diatur owner; hapus catatan = deletedAt.
       match /staff/{id} {
         allow read: if isMember(orgId) || isAdmin();
         allow write: if isOwner(orgId) || isAdmin();
@@ -268,13 +273,11 @@ service cloud.firestore {
       }
       match /attendance/{id} {
         allow read: if isMember(orgId) || isAdmin();
-        allow create: if (isStudio(orgId) && validRecord(request.resource.data)
-            && request.resource.data.managerId == studio().managerId
-            && request.resource.data.source == 'desktop' && request.resource.data.deletedAt == null)
-          || isOwner(orgId) || isAdmin();
+        // Absen masuk/pulang dicatat mesin sidik jari (Cloud Function) atau owner di Manager. Desktop hanya boleh
+        // menutup jaga yang masih terbuka secara otomatis setelah studio tutup (SmartStop).
+        allow create: if isOwner(orgId) || isAdmin();
         allow update: if (isStudio(orgId) && resource.data.managerId == studio().managerId && nearToday(resource.data.date)
-            && validRecord(request.resource.data) && request.resource.data.managerId == resource.data.managerId
-            && !request.resource.data.diff(resource.data).affectedKeys().hasAny(['createdAt', 'createdOn', 'source']))
+            && validAutoEnd(resource.data, request.resource.data))
           || isOwner(orgId) || isAdmin();
         allow delete: if isOwner(orgId) || isAdmin();
       }

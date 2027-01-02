@@ -218,8 +218,18 @@ async function enroll(body) {
   });
 }
 
-/** Satu scan dalam satu transaksi: dokumen scan + catatan kerja tersimpan bersama atau tidak sama sekali. */
-async function recordScan(body, event) {
+/** Scan staff itu di tanggal yang sama yang menyusul di kiriman yang sama: [{ time, finger }]. */
+const laterScans = (following, staffId, date) =>
+  following
+    .filter((e) => e?.staffId === staffId && Number.isFinite(Number(e.at)))
+    .map((e) => ({ ...witaParts(Number(e.at) * 1000), finger: fingerKind(e.kind) }))
+    .filter((e) => e.date === date);
+
+/**
+ * Satu scan dalam satu transaksi: dokumen scan + catatan kerja tersimpan bersama atau tidak sama sekali.
+ * following: scan berikutnya di kiriman yang sama (antrean saat alat offline).
+ */
+async function recordScan(body, event, following = []) {
   if (!event || !isId(event.id) || !isId(event.staffId)) return { id: String(event?.id || ''), result: 'invalid' };
   const org = `organizations/${body.orgId}`;
   return db().runTransaction(async (tx) => {
@@ -261,7 +271,7 @@ async function recordScan(body, event) {
       const records = found.docs
         .map((d) => ({ id: d.id, ...d.data() }))
         .filter((r) => !r.deletedAt && r.managerId === device.managerId);
-      const decision = decideScan(records, time, fingerKind(event.kind));
+      const decision = decideScan(records, time, fingerKind(event.kind), laterScans(following, event.staffId, date));
       const trail = { machineId: body.deviceId, machineName: device.name };
       scan.result = decision.result;
       scan.time = decision.time;
@@ -301,7 +311,7 @@ async function scan(body) {
   const events = Array.isArray(body.events) ? body.events.slice(0, MAX_EVENTS) : [];
   const results = [];
   // Berurutan: scan pulang harus melihat catatan dari scan masuk sebelumnya
-  for (const event of events) results.push(await recordScan(body, event));
+  for (const [i, event] of events.entries()) results.push(await recordScan(body, event, events.slice(i + 1)));
   return { results };
 }
 

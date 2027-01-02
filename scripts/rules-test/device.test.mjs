@@ -52,8 +52,25 @@ await t('smart stop lalu scan pulang = jam pulang dikoreksi', () =>
   assert.deepEqual(decide([rec('08:55', '21:01', { autoEnded: true })], '21:20'), [
     'out', 'update', '08:55', { end: '21:20', autoEnded: false },
   ]));
-await t('scan offline sebelum "Mulai jaga" manual = jam masuk dimajukan', () =>
+await t('scan offline sebelum dipilih jaga di Manager = jam masuk dimajukan', () =>
   assert.deepEqual(decide([rec('09:00')], '08:55'), ['in', 'update', '09:00', { start: '08:55' }]));
+await t('alat offline: dipilih di Manager berjam-jam setelah scan masuk = satu catatan', () => {
+  const picked = (start, end = '') => rec(start, end, { source: 'manager' });
+  const inAt = (records, later) => {
+    const d = decideScan(records, '08:30', 'in', later);
+    return [d.result, d.action, d.fields];
+  };
+  const merged = ['in', 'update', { start: '08:30' }];
+  const separate = ['in', 'create', { start: '08:30', end: '' }];
+  assert.deepEqual(inAt([picked('09:15')]), merged);
+  assert.deepEqual(inAt([picked('13:00')], [{ time: '08:31', finger: 'in' }, { time: '17:00', finger: 'out' }]), merged);
+  // Pulang dulu di antaranya, sudah ditutup owner, atau bukan pilihan owner: jaga yang berbeda
+  assert.deepEqual(inAt([picked('13:00')], [{ time: '12:00', finger: 'out' }]), separate);
+  assert.deepEqual(inAt([picked('13:00', '17:00')]), separate);
+  assert.deepEqual(inAt([rec('13:00', '', { source: 'fingerprint' })]), separate);
+});
+await t('jam pulang otomatis yang dikoreksi owner tidak ditimpa scan pulang', () =>
+  assert.deepEqual(decide([rec('08:55', '20:00', { autoEnded: false })], '21:20', 'out').slice(0, 2), ['duplicate', null]));
 await t('jaga sore tidak dimajukan oleh scan pagi', () =>
   assert.deepEqual(decide([rec('13:00')], '08:55').slice(0, 2), ['in', 'create']));
 

@@ -97,7 +97,7 @@ function EditStaff({ person, staff, onSave, onClose }) {
 }
 
 /**
- * Daftar nama staff satu cabang. Staff tidak punya akun: namanya dipilih saat mencatat kerja di Snapme Desktop.
+ * Daftar nama staff satu cabang. Staff tidak punya akun: absen di mesin sidik jari, atau dipilih owner di Absensi.
  * Label Admin/CS (staffLabels) memberi tunjangan di Gaji.
  * "Registrasi sidik" muncul bila cabang punya mesin absensi (FingerprintDeviceCard).
  * Staff yang berhenti dinonaktifkan (bukan dihapus) supaya rekap lamanya tetap terbaca.
@@ -148,7 +148,7 @@ export default function StaffSection({ orgId, user, managerId, data, addInputRef
             Staff
           </>
         }
-        description={`${activeCount} staff aktif. Staff tidak perlu akun; namanya dipilih saat mencatat kerja di Snapme Desktop.`}
+        description={`${activeCount} staff aktif. Staff tidak perlu akun: absen di mesin sidik jari, atau Anda pilih di bagian Absensi.`}
       >
         <form className="tim-add" onSubmit={handleAdd}>
           <div className="tim-add-field">

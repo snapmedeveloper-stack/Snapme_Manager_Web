@@ -1,5 +1,5 @@
 // Akses Firestore halaman Tim (docs/RENCANA_TANPA_ROLE.md §3). Owner mengelola semuanya dari Snapme Manager;
-// Snapme Desktop hanya membaca staff & jadwal dan mencatat absensi hari ini/kemarin.
+// Snapme Desktop hanya membacanya; absen masuk/pulang dicatat mesin sidik jari (functions/attendanceDevice.js).
 import { addDoc, collection, doc, serverTimestamp, setDoc, updateDoc } from 'firebase/firestore';
 import { db } from '../../firebase';
 import { scheduleDocId } from '../../utils/attendance';

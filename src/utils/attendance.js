@@ -151,7 +151,7 @@ export const STATUS_INFO = {
 /** Catatan yang masih berlaku (belum dihapus). */
 export const activeRecords = (records) => records.filter((r) => !r.deletedAt);
 
-/** Sedang jaga: catatan dari "Mulai jaga" (Timeline Snapme Desktop) yang jam selesainya masih kosong. */
+/** Sedang jaga: catatan dari mesin sidik jari atau pilihan owner di Snapme Manager yang jam selesainya masih kosong. */
 export const isOnDuty = (record) => !record.deletedAt && !record.end;
 
 /** "09:00–17:00", atau "09:00–sekarang" untuk jaga yang belum selesai. */
@@ -199,13 +199,13 @@ export function hoursOn(openingHours, dateStr) {
   return day?.closed || (minutesOf(day?.open) !== null && minutesOf(day?.close) !== null) ? day : null;
 }
 
-/** Popup wajib pilih staff jaga (Desktop DutyGate) sudah muncul sekian menit sebelum jam buka. */
+/** Popup wajib absen masuk (Desktop DutyGate) sudah muncul sekian menit sebelum jam buka. */
 export const DUTY_LEAD_MIN = 30;
 
 /**
  * Jam buka yang sedang berlaku saat now: { open, close } bila now di antara jam buka (inklusif) dan jam tutup
  * (eksklusif) hari ini; null bila di luar jam buka, hari tutup, atau jam buka cabang belum diatur.
- * leadMin: jendela dimulai sekian menit lebih awal dari jam buka (mis. DUTY_LEAD_MIN untuk popup staff jaga).
+ * leadMin: jendela dimulai sekian menit lebih awal dari jam buka (mis. DUTY_LEAD_MIN untuk popup absen masuk).
  */
 export function openNow(openingHours, now = new Date(), { leadMin = 0 } = {}) {
   const hours = hoursOn(openingHours, getLocalDateString(now));
